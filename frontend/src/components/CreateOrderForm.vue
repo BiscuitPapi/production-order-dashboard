@@ -76,6 +76,10 @@ function showServerError(error: unknown): void {
     error instanceof ApiError ? error.message : 'Something went wrong. Please try again.';
 }
 
+/**
+ * While submitting, the button is aria-disabled rather than disabled, so it keeps
+ * focus (a disabled button drops focus to <body>). This guard ignores repeat submits.
+ */
 async function onSubmit(): Promise<void> {
   if (submitting.value) {
     return;
@@ -208,7 +212,7 @@ async function onSubmit(): Promise<void> {
       <button
         type="submit"
         class="btn btn-primary create-order__submit"
-        :disabled="submitting"
+        :aria-disabled="submitting ? 'true' : undefined"
       >
         {{ submitting ? 'Creating…' : 'Create order' }}
       </button>
