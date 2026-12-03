@@ -43,7 +43,7 @@ be filled in before the related PR is merged.
 
 **Output summary:** Claude wrote a bash script that creates any missing labels and then 14 issues, each with an acceptance-criteria checklist. It also added backend/frontend area labels where they fit. After showing the script, it ran it, which created issues #1 to #14.
 
-**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
+**What I did with it:** _TODO (Fahmi): Planned the 14-issue backlog and its order in a chat with Claude (see the planning entry); this prompt turned that table into issues. Claude Code ran it in auto mode, added backend/frontend area labels and wrote the acceptance criteria itself. I kept the area labels, read the criteria afterwards and checked the result with gh issue view on #4 and #9. [Read the script before it ran.]
 
 ### Edit issue #4
 
@@ -53,7 +53,7 @@ be filled in before the related PR is merged.
 
 **Output summary:** Claude fetched the body of issue #4, wrote an edited copy with the PATCH line replaced and two new checklist items, and showed the `gh issue edit 4 --body-file ...` command with a diff. It then ran the command and printed the final body.
 
-**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
+**What I did with it:** The first version of #4's criteria was too vague. The three changes (PATCH limited to status only, explicit validation rules, limit/offset with a documented maximum) were suggested in my planning chat; I reviewed them, kept them as written and applied them with Claude Code. Checked the final body myself with gh issue view 4.
 
 ### Align issue #3 and record transition rules
 
@@ -65,7 +65,7 @@ be filled in before the related PR is merged.
 
 **Output summary:** Claude ran `gh issue edit 3 --body-file ...` to update issue #3 (`productName`, the three statuses, and the transition-rule line) and printed the final body. On branch `chore/1-setup` it added the transition rules to CLAUDE.md under Project decisions and committed them, listing the rules in the commit message.
 
-**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
+**What I did with it:** Used Claude Code to bring #3 in line with #4's field names and statuses. The transition rules (Pending to In Progress, In Progress to Pending, In Progress to Completed, Completed final) were proposed in my planning chat; I adopted them as the project's rules and had them recorded in CLAUDE.md so the service, tests and docs follow one source. [Checked #3's final body with gh issue view 3.]
 
 ## 2026-12-03: Project setup (#1)
 
@@ -90,7 +90,7 @@ be filled in before the related PR is merged.
 
 **Output summary:** Claude proposed a three-commit plan and, after approval, checked render.com/docs/node-version (default for services created from 2026-10-21 is Node 24.22.1). It then recorded Node 24 LTS, the transition rules (rejected with 409) and an undecided priority formula in CLAUDE.md. It added SQLite, .DS_Store and local Claude settings to .gitignore after confirming the template already ignores node_modules, dist and .env, and added an entry template to this log with the backlog entries merged.
 
-**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
+**What I did with it:** Reviewed the plan before approving. It reused the existing chore/1-setup branch instead of recreating it, which I accepted. Told it to keep my wording for the transition rule and add its note about the typed domain error, to verify Render's default Node version before recording it, and to merge the small backlog entries into one. [Read the CLAUDE.md and .gitignore diffs before pushing.] [Set up branch protection myself in the web UI, so the PR uses Refs #1.]
 
 ## 2026-12-03: Skeleton + CI (#2)
 
@@ -117,4 +117,4 @@ be filled in before the related PR is merged.
 
 **Output summary:** Claude checked npm peer ranges, then pinned TypeScript to ~6.0.3 (typescript-eslint needs <6.1.0, ts-jest needs <7) and @types/node to ^24. It built an Express 5 backend with a tested health endpoint and a Vue 3 + Pinia frontend with a component test. It added a CI workflow with parallel backend and frontend jobs on actions/checkout@v7 and actions/setup-node@v7, and rehearsed lint, test and build from a clean npm ci in both folders.
 
-**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
+**What I did with it:** Reviewed the plan before approving. It checked current package versions instead of reusing old pins and found that typescript-eslint and ts-jest don't support TypeScript 7, so it pinned TypeScript to ~6.0 and @types/node to ^24 to match the Node 24 runtime. I accepted both pins and had them recorded in CLAUDE.md with the reasons. It hand-wrote the Vue setup instead of using create-vue to avoid an unneeded router and e2e config, which I accepted. I took the plan to my planning chat for review and adopted its suggestions: delete the old local setup branch, keep the chore type for the CI commit (CLAUDE.md has no ci type), state the Express major version and match @types/express to it, and open the PR with Refs #2, switching to Closes #2 only if both CI jobs pass. [Ran lint, test and build in both folders myself before pushing.] [CI result: both jobs passed / needed a fix for <what failed>.] [After the first CI run, added backend and frontend as required checks in the protect-main ruleset myself in the web UI.]
