@@ -157,3 +157,72 @@ be filled in before the related PR is merged.
 **Output summary:** Claude confirmed better-sqlite3 13 ships prebuilt Node-API binaries (no compile on Node 24) and edited issue #3 so id is the order number. It added a STRICT orders table with CHECKs and indexes, a repository (prepared statements, camelCase mapping), and a service with typed domain errors, an injectable clock and an ESLint rule blocking db imports in services. It also added an idempotent seed that passes each status to the repository's create, plus docs/data-model.md and two CLAUDE.md decisions. Lint, build and 40 tests pass. A seed cleanup step using rm -rf on a computed path was rejected and redone with rm -f on literal files.
 
 **What I did with it:** Reviewed the implementation plan and clarified the order ID wording in the issue before work began. I made sure the seed could create orders across all three statuses without bypassing the repository or abusing the service's transition rules. I also explicitly documented the rejected same-status transitions and default list ordering in CLAUDE.md. I asked for the AI log CI update to be based on actual GitHub results rather than assumptions. When the proposed seed cleanup used rm -rf with a computed path, I stopped it and required a safer approach using a fixed scratch database path and rm -f on that exact file. I reviewed the final package scripts and ran lint, tests and build before approving the push.
+
+## 2026-12-03: Orders API (#4)
+
+**Prompt (verbatim):**
+
+> Issue #4: Orders API. Plan mode first — show me the plan before writing any code.
+>
+> Context: read CLAUDE.md, docs/data-model.md, and the existing code in backend/src
+> (database, domain, repository, service, app.ts) before planning. Reuse the existing
+> service and repository; do not change their behaviour or the schema unless you tell me
+> why first. Check which Express major version is installed and design the error
+> handling for that version.
+>
+> Branch: git checkout main && git pull, then feat/4-orders-api.
+>
+> Endpoints (all under /api):
+> - GET /api/orders?limit&offset&status
+>   limit default 20, max 100; offset default 0; status optional, one of the three.
+>   Default order: due_date ASC, then id ASC (as already decided).
+>   Response: { "data": [...orders], "meta": { "total", "limit", "offset" } }
+> - GET /api/orders/:id -> 200 order, 404 if missing.
+> - POST /api/orders body { productName, quantity, dueDate } -> 201 with created order
+>   (status Pending).
+> - PATCH /api/orders/:id body { status } -> 200 with updated order. Status only; the
+>   server never toggles. Invalid transition (including same status) -> 409.
+>
+> Validation (zod, in its own module, e.g. src/validation/order.schemas.ts):
+> - productName: trimmed, non-empty, max 100 chars
+> - quantity: positive integer
+> - dueDate: real YYYY-MM-DD calendar date (2026-02-30 rejected), not before today.
+>   "Today" = the injected clock's date in UTC. Record this as a decision in CLAUDE.md
+>   and as an assumption for the README.
+> - status: one of 'Pending' | 'In Progress' | 'Completed'
+> - :id positive integer; query params coerced and validated
+> - Unknown body fields rejected (strict objects)
+> zod is a new dependency: tell me the version and confirm it works with our
+> TypeScript pin (~6.0.3) before installing.
+>
+> Errors: one central error-handling middleware, shape { error: { message, details? } }.
+> - validation errors, malformed JSON, bad id -> 400 (details lists the field problems)
+> - NotFoundError and unknown /api routes -> 404
+> - InvalidTransitionError -> 409 (message names from and to)
+> - anything else -> 500 with a generic message; log server-side; never send stack
+>   traces or internals
+> Controllers handle HTTP only; business rules stay in the service.
+>
+> createApp(db, { now }) with an injected clock so tests are deterministic.
+>
+> Tests (supertest, in-memory DB, fixed clock): 201 create; each 400 case (empty name,
+> whitespace name, quantity 0 / negative / decimal / string, invalid date, 2026-02-30,
+> past date, unknown field); list pagination and meta; status filter; invalid query
+> params 400; GET by id 200 and 404; valid PATCH 200; 409 invalid transition; 409 same
+> status; PATCH unknown id 404; invalid id 400; malformed JSON 400; unknown /api route
+> 404; 500 path returns generic message without leaking details.
+>
+> Docs: docs/api.md with every endpoint, example requests/responses, default order,
+> limits, error shape and status codes.
+>
+> Commits (small, conventional): validation module; error handling; routes/controllers;
+> tests; docs/api.md; CLAUDE.md decision; AI log entry (my prompt verbatim, short
+> summary, "What I did with it" left as a placeholder for me).
+>
+> After building: run npm run lint, npm test, npm run build in backend. Then start the
+> server and show me curl -i checks for: happy create, list, get by id, valid patch,
+> one 400, 404, 409, malformed JSON, unknown route. Do not push until I say "push".
+
+**Output summary:** Claude planned first, then checked that zod 4.6.7 (no dependencies) typechecks with TypeScript 6.0.3 before installing it. It added zod schemas, one Express 5 error handler (400/404/409, generic logged 500), and controllers and routes over the unchanged service and repository, with `createApp(db, { now })`. It also added 50 supertest cases, docs/api.md, and the UTC "today" decision in CLAUDE.md and the README; lint, 90 tests and build pass, and the nine curl checks returned the expected statuses. A first test commit that slipped through with one failing assertion (a piped `tail` hid jest's exit code) was fixed and amended before any push.
+
+**What I did with it:** I decided two open questions before giving the prompt: reject due dates in the past (a past due date is most likely a typo), and keep GET /api/orders/:id. I chose UTC as the definition of "today" and had it recorded in CLAUDE.md and the README. I required zod to be checked against our TypeScript pin before it was installed. I reviewed the plan and accepted three choices Claude Code flagged: unknown query parameters are ignored, Express's default 413 is kept for large bodies, and a wrong method returns 404 rather than 405 (noted as a known limitation). Claude Code reported that one commit had a failing test because piping through `tail` hid jest's exit code; it was fixed and amended before anything was pushed. [CHECK: I then ran lint, tests and build for both packages myself before pushing.]
