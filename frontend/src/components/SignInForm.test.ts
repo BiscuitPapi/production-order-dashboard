@@ -7,15 +7,10 @@ import SignInForm from './SignInForm.vue';
 
 const fetchMock = vi.fn<typeof fetch>();
 let wrapper: VueWrapper | undefined;
-let opener: HTMLButtonElement;
 
 beforeEach(() => {
   setActivePinia(createPinia());
   vi.stubGlobal('fetch', fetchMock);
-  opener = document.createElement('button');
-  opener.textContent = 'Sign in';
-  document.body.append(opener);
-  opener.focus();
   useAuthStore().openSignIn();
 });
 
@@ -131,13 +126,11 @@ describe('SignInForm', () => {
     await flushPromises();
   });
 
-  it('Cancel closes the form and returns focus to the button that opened it', async () => {
+  it('Cancel closes the form (the panel then moves focus)', async () => {
     const w = mountForm();
 
     await w.findAll('button').find((b) => b.text() === 'Cancel')?.trigger('click');
-    await flushPromises();
 
     expect(useAuthStore().signInOpen).toBe(false);
-    expect(document.activeElement).toBe(opener);
   });
 });

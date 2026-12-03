@@ -16,9 +16,6 @@ const submitting = ref(false);
 const usernameInput = ref<HTMLInputElement | null>(null);
 const passwordInput = ref<HTMLInputElement | null>(null);
 
-/** The button that opened the form; Cancel returns focus there. */
-let opener: HTMLElement | null = null;
-
 function errorId(field: Field): string {
   return `sign-in-${field}-error`;
 }
@@ -64,17 +61,12 @@ async function onSubmit(): Promise<void> {
   }
 }
 
-async function onCancel(): Promise<void> {
-  const target = opener;
+/** The panel moves focus to its Sign in button once the form is gone. */
+function onCancel(): void {
   auth.closeSignIn();
-  await nextTick();
-  if (target?.isConnected) {
-    target.focus();
-  }
 }
 
 onMounted(() => {
-  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   usernameInput.value?.focus();
 });
 </script>

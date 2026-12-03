@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { allowedTransitions } from '../domain/transitions';
+import { useAuthStore } from '../stores/auth';
 import { useOrdersStore } from '../stores/orders';
 import { ORDER_SORTS, type Order, type OrderSort, type OrderStatus } from '../types/order';
 import { formatDueDate } from '../utils/date';
@@ -8,6 +9,7 @@ import PriorityBadge from './PriorityBadge.vue';
 import StatusBadge from './StatusBadge.vue';
 
 const store = useOrdersStore();
+const auth = useAuthStore();
 
 const tableScroll = ref<HTMLElement | null>(null);
 const previousButton = ref<HTMLButtonElement | null>(null);
@@ -71,10 +73,15 @@ function actionLabel(order: Order, target: OrderStatus): string {
  * After a status click, focus that row's status cell (tabindex="-1"), never the next
  * action button: Completed is final, so an accidental second Enter must not land on
  * "Complete". Tab from the status cell reaches the row's first button. If the row
- * left the page (after a 409 refresh), focus the table container instead.
+ * left the page (after a 409 refresh), focus the table container instead. Status
+ * buttons exist only while signed in.
  */
 async function changeStatus(order: Order, target: OrderStatus): Promise<void> {
   await store.changeStatus(order.id, target);
+  if (!auth.isSignedIn) {
+    // A 401 signed out: the New order panel takes focus and the app bar announces it.
+    return;
+  }
   await nextTick();
   const statusCell = tableScroll.value?.querySelector<HTMLElement>(
     `tr[data-order-id="${order.id}"] [data-test="status-cell"]`,
@@ -207,6 +214,21 @@ onMounted(() => {
 
     <template v-if="hasRows">
       <div
+        v-if="!auth.isSignedIn"
+        class="sign-in-hint"
+        data-test="orders-sign-in-hint"
+      >
+        <p>Sign in to change an order's status.</p>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          @click="auth.openSignIn()"
+        >
+          Sign in
+        </button>
+      </div>
+
+      <div
         ref="tableScroll"
         class="table-scroll"
         tabindex="0"
@@ -243,7 +265,10 @@ onMounted(() => {
               <th scope="col">
                 Due Date
               </th>
-              <th scope="col">
+              <th
+                v-if="auth.isSignedIn"
+                scope="col"
+              >
                 Actions
               </th>
             </tr>
@@ -276,7 +301,7 @@ onMounted(() => {
                   :datetime="order.dueDate"
                 >{{ formatDueDate(order.dueDate) }}</time>
               </td>
-              <td>
+              <td v-if="auth.isSignedIn">
                 <div
                   v-if="allowedTransitions(order.status).length > 0"
                   class="actions"
@@ -382,6 +407,14 @@ onMounted(() => {
 }
 
 .message {
+  color: var(--color-text-muted);
+}
+
+.sign-in-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
   color: var(--color-text-muted);
 }
 

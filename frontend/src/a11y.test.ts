@@ -4,7 +4,7 @@ import { createPinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import indexHtml from '../index.html?raw';
 import App from './App.vue';
-import { jsonResponse, makeOrder, makePage } from './test/fixtures';
+import { jsonResponse, makeOrder, makePage, storeTestSession } from './test/fixtures';
 
 /*
  * Automated accessibility checks with axe-core, on the whole app in each main
@@ -50,6 +50,8 @@ const ROWS = [
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
+  // Signed in unless a test says otherwise, so the form and status buttons show.
+  storeTestSession();
   // Give the test document the real page's language and title.
   document.documentElement.lang = page.documentElement.lang;
   document.title = page.title;

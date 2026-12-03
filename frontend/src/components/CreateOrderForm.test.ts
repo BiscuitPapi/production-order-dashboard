@@ -1,7 +1,8 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { jsonResponse, makeOrder, makePage } from '../test/fixtures';
+import { jsonResponse, makeOrder, makePage, storeTestSession } from '../test/fixtures';
+import { SESSION_EXPIRED_MESSAGE, useAuthStore } from '../stores/auth';
 import CreateOrderForm from './CreateOrderForm.vue';
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -12,6 +13,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-04T10:00:00Z'));
   setActivePinia(createPinia());
+  // Signed in: the form only shows for a signed-in user.
+  storeTestSession();
   vi.stubGlobal('fetch', fetchMock);
 });
 
@@ -258,5 +261,105 @@ describe('CreateOrderForm', () => {
     expect(w.get('[role="alert"]').text()).toBe('Internal server error');
     expect(document.activeElement).toBe(button.element);
     expect(document.activeElement).not.toBe(document.body);
+  });
+});
+
+describe('CreateOrderForm: signed out', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    setActivePinia(createPinia());
+  });
+
+  const prompt = (w: VueWrapper) => w.get('[data-test="signed-out-prompt"]');
+  const buttonNamed = (w: VueWrapper, name: string) => {
+    const match = w.findAll('button').find((b) => b.text() === name);
+    if (match === undefined) {
+      throw new Error(`No button "${name}"`);
+    }
+    return match;
+  };
+
+  it('replaces the form with a message and a Sign in button, keeping the heading', () => {
+    const w = mountForm();
+
+    expect(w.get('h2').text()).toBe('New order');
+    expect(w.find('#new-order-productName').exists()).toBe(false);
+    expect(prompt(w).text()).toContain('Sign in to create orders or change their status.');
+    expect(buttonNamed(w, 'Sign in').attributes('type')).toBe('button');
+  });
+
+  it('opens the sign-in form from the prompt and focuses Username', async () => {
+    const w = mountForm();
+
+    await buttonNamed(w, 'Sign in').trigger('click');
+    await flushPromises();
+
+    expect(w.find('[data-test="signed-out-prompt"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(w.get('#sign-in-username').element);
+  });
+
+  it('moves focus to the prompt\'s Sign in button after Cancel', async () => {
+    const w = mountForm();
+    await buttonNamed(w, 'Sign in').trigger('click');
+    await flushPromises();
+
+    await buttonNamed(w, 'Cancel').trigger('click');
+    await flushPromises();
+
+    expect(document.activeElement).toBe(buttonNamed(w, 'Sign in').element);
+  });
+
+  it('shows the form after signing in and focuses the heading, not a button', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ token: 'test-token', expiresAt: '2999-01-01T00:00:00.000Z' }),
+    );
+    const w = mountForm();
+    await buttonNamed(w, 'Sign in').trigger('click');
+    await flushPromises();
+    await w.get('#sign-in-username').setValue('test-user');
+    await w.get('#sign-in-password').setValue('test-password');
+
+    await w.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(w.find('#new-order-productName').exists()).toBe(true);
+    expect(document.activeElement).toBe(w.get('h2').element);
+  });
+
+  it('focuses the signed-out message after signing out', async () => {
+    storeTestSession();
+    setActivePinia(createPinia());
+    const w = mountForm();
+    expect(w.find('#new-order-productName').exists()).toBe(true);
+
+    useAuthStore().signOut();
+    await flushPromises();
+
+    expect(document.activeElement).toBe(prompt(w).element);
+  });
+});
+
+describe('CreateOrderForm: session expiry', () => {
+  it('on 401 signs out, announces it, focuses the prompt and leaves no stale error', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ error: { message: 'Invalid or expired token' } }, 401),
+    );
+    const w = mountForm();
+    await fill(w, VALID);
+
+    await submit(w);
+
+    const auth = useAuthStore();
+    expect(auth.isSignedIn).toBe(false);
+    expect(auth.message).toBe(SESSION_EXPIRED_MESSAGE);
+    expect(document.activeElement).toBe(w.get('[data-test="signed-out-prompt"]').element);
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ token: 'test-token', expiresAt: '2999-01-01T00:00:00.000Z' }),
+    );
+    await auth.signIn('test-user', 'test-password');
+    await flushPromises();
+
+    expect(w.find('[role="alert"]').exists()).toBe(false);
   });
 });
