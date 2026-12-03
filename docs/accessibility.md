@@ -61,6 +61,9 @@ To regenerate the list: `cd frontend && npx vitest run src/styles/contrast.test.
 | Muted text on page | `#56616e` | `#f3f5f7` | 5.77:1 | 4.5 |
 | Table header text | `#56616e` | `#eef1f4` | 5.56:1 | 4.5 |
 | App bar title | `#ffffff` | `#16324d` | 13.15:1 | 4.5 |
+| App bar sign-in text and button (#14) | `#ffffff` | `#16324d` | 13.15:1 | 4.5 |
+| App bar button text, hover (#14) | `#ffffff` | `#0e2236` | 16.14:1 | 4.5 |
+| App bar button border (#14) | `#ffffff` | `#16324d` | 13.15:1 | 3 |
 | Primary button text | `#ffffff` | `#1f5ea8` | 6.51:1 | 4.5 |
 | Primary button text (hover) | `#ffffff` | `#184c88` | 8.65:1 | 4.5 |
 | Secondary button text and links | `#1f5ea8` | `#ffffff` | 6.51:1 | 4.5 |
@@ -87,6 +90,8 @@ To regenerate the list: `cd frontend && npx vitest run src/styles/contrast.test.
 | Focus ring on page | `#1f5ea8` | `#f3f5f7` | 5.96:1 | 3 |
 | Focus ring on table header | `#1f5ea8` | `#eef1f4` | 5.74:1 | 3 |
 | Focus ring in error alert | `#1f5ea8` | `#fdeeee` | 5.78:1 | 3 |
+| Focus ring on app bar (#14) | `#ffffff` | `#16324d` | 13.15:1 | 3 |
+| Focus ring on app bar button, hover (#14) | `#ffffff` | `#0e2236` | 16.14:1 | 3 |
 
 Notes:
 - **Focus ring:** 3px solid `#1f5ea8` with a 2px offset, so it is drawn on the
@@ -167,9 +172,18 @@ button: with that part focused, the input matches neither `:focus-visible` nor
 | Next to the last page or Previous to the first | The other paging button | The pressed button is now disabled. The other one is next to it, and its action is reversible. The table region would move the user further from what they were doing. |
 | Paging with both buttons disabled afterwards (the total shrank) | The table region | No paging button is left. |
 | The user moved focus while a page loaded | Left where the user put it | |
+| Sign in (app bar, New order panel or the Orders hint) (#14) | Username in the sign-in form | The form opens in the New order panel. |
+| Sign in, empty fields | The first empty field | Errors are linked with `aria-describedby`. |
+| Sign in, wrong credentials | Username (password cleared) | The alert is announced and linked to both fields. |
+| Sign in, success | The "New order" heading | A neutral place, not a button. "Signed in as <name>" is announced. |
+| Cancel on the sign-in form | The panel's Sign in button | The button that opened the form is no longer on the page. |
+| Sign out | The signed-out message | "Signed out" is announced. |
+| A create or status change gets 401 (token expired) | The signed-out message | "Your session has expired. Please sign in again." is announced. The status-cell focus is skipped, because the buttons are gone. |
 
 Every row has a unit test. The create and status-button rows were added in #6;
-the paging rows and "stays on Create order" were added in #8.
+the paging rows and "stays on Create order" were added in #8. The sign-in rows
+were added in #14 and are covered by unit tests only: they haven't been checked
+in a browser or with VoiceOver yet.
 
 ## Errors and announcements
 

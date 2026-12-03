@@ -25,3 +25,10 @@ export class InvalidTransitionError extends DomainError {
     super(`Cannot change status from ${from} to ${to}`);
   }
 }
+
+/** Missing or rejected credentials or token. The HTTP layer maps this to 401. */
+export class AuthenticationError extends DomainError {
+  constructor(message: string) {
+    super(message);
+  }
+}

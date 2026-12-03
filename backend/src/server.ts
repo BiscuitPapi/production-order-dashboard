@@ -15,10 +15,16 @@ function loadConfig(): AppConfig {
 }
 
 const config = loadConfig();
+for (const warning of config.warnings) {
+  console.warn(`Warning: ${warning}`);
+}
 const { db, seed } = prepareDatabase(config);
 console.log(describeSeed(seed));
 
-const app = createApp(db, config.staticDir === undefined ? {} : { staticDir: config.staticDir });
+const app = createApp(db, {
+  auth: config.auth,
+  ...(config.staticDir === undefined ? {} : { staticDir: config.staticDir }),
+});
 
 app.listen(config.port, () => {
   const serving = config.staticDir === undefined ? 'API only' : `API and ${config.staticDir}`;

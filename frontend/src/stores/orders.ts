@@ -8,6 +8,7 @@ import {
   type NewOrderInput,
 } from '../api/orders';
 import type { ListMeta, Order, OrderSort, OrderStatus } from '../types/order';
+import { useAuthStore } from './auth';
 
 export const PAGE_SIZE = 20;
 
@@ -35,7 +36,13 @@ export interface FetchOptions {
  * they never call fetch themselves. Create and status-change actions (#6) belong
  * here too and can refetch the current page with fetchOrders().
  */
+/** The token was missing, invalid or expired. */
+function isUnauthorized(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401;
+}
+
 export const useOrdersStore = defineStore('orders', () => {
+  const auth = useAuthStore();
   const orders = ref<Order[]>([]);
   const meta = ref<ListMeta | null>(null);
   const loadState = ref<LoadState>('idle');
@@ -114,24 +121,38 @@ export const useOrdersStore = defineStore('orders', () => {
 
   /**
    * Creates an order, then refreshes the current page. Errors are rethrown as they
-   * are, so the form can show 400 field problems next to the right fields.
+   * are, so the form can show 400 field problems next to the right fields. A 401
+   * signs out first, which announces that the session has expired.
    */
   async function createOrder(input: NewOrderInput): Promise<Order> {
-    const created = await postOrder(input);
+    let created: Order;
+    try {
+      created = await postOrder(input, auth.token);
+    } catch (error) {
+      if (isUnauthorized(error)) {
+        auth.signOut('expired');
+      }
+      throw error;
+    }
     await fetchOrders(requestedPage.value, { background: true });
     return created;
   }
 
-  /** Changes one order's status. Never throws; the outcome is in `notice`. */
+  /**
+   * Changes one order's status. Never throws; the outcome is in `notice`. A 401 signs
+   * out instead, and the auth store announces that the session has expired.
+   */
   async function changeStatus(id: number, status: OrderStatus): Promise<void> {
     savingIds.value.add(id);
     notice.value = null;
     try {
-      const updated = await updateOrderStatus(id, status);
+      const updated = await updateOrderStatus(id, status, auth.token);
       orders.value = orders.value.map((order) => (order.id === id ? updated : order));
       notice.value = { kind: 'success', text: `Order ${id} is now ${updated.status}` };
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
+      if (isUnauthorized(error)) {
+        auth.signOut('expired');
+      } else if (error instanceof ApiError && error.status === 409) {
         notice.value = {
           kind: 'error',
           text: `Order ${id} was not changed: ${error.message}. The list has been refreshed.`,

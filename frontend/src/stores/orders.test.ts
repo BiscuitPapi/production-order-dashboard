@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NETWORK_ERROR_MESSAGE } from '../api/orders';
 import { ApiError } from '../api/orders';
 import { jsonResponse, makeOrder, makeOrders, makePage } from '../test/fixtures';
+import { SESSION_EXPIRED_MESSAGE, SESSION_STORAGE_KEY, useAuthStore } from './auth';
 import { PAGE_SIZE, useOrdersStore } from './orders';
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -326,5 +327,82 @@ describe('orders store: changeStatus', () => {
     await store.fetchOrders(2);
 
     expect(store.notice).toBeNull();
+  });
+});
+
+describe('orders store: authentication', () => {
+  const input = { productName: 'Gear housing', quantity: 12, dueDate: '2026-12-31' };
+
+  /** A signed-in session with a fake token, as if restored from sessionStorage. */
+  function signedIn() {
+    sessionStorage.setItem(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({ token: 'test-token', username: 'test-user', expiresAt: '2999-01-01T00:00:00.000Z' }),
+    );
+    setActivePinia(createPinia());
+    return { auth: useAuthStore(), store: useOrdersStore() };
+  }
+
+  function authHeader(call: number): unknown {
+    const headers = fetchMock.mock.calls[call]?.[1]?.headers as Record<string, string> | undefined;
+    return headers?.Authorization;
+  }
+
+  const unauthorized = () =>
+    jsonResponse({ error: { message: 'Invalid or expired token' } }, 401);
+
+  it('sends the token when creating an order and changing status', async () => {
+    const { store } = signedIn();
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(makeOrder({ id: 47, ...input }), 201))
+      .mockResolvedValueOnce(jsonResponse(makePage([makeOrder({ id: 4 })], 1)))
+      .mockResolvedValueOnce(jsonResponse(makeOrder({ id: 4, status: 'In Progress' })));
+
+    await store.createOrder(input);
+    await store.changeStatus(4, 'In Progress');
+
+    expect(authHeader(0)).toBe('Bearer test-token');
+    expect(authHeader(1)).toBeUndefined();
+    expect(authHeader(2)).toBe('Bearer test-token');
+  });
+
+  it('signs out and announces the expired session when a create gets 401', async () => {
+    const { auth, store } = signedIn();
+    fetchMock.mockResolvedValueOnce(unauthorized());
+
+    const error: unknown = await store.createOrder(input).catch((e: unknown) => e);
+
+    expect((error as ApiError).status).toBe(401);
+    expect(auth.isSignedIn).toBe(false);
+    expect(sessionStorage.getItem(SESSION_STORAGE_KEY)).toBeNull();
+    expect(auth.message).toBe(SESSION_EXPIRED_MESSAGE);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('signs out when a status change gets 401, without an order notice or refetch', async () => {
+    const { auth, store } = signedIn();
+    fetchMock.mockResolvedValueOnce(jsonResponse(makePage([makeOrder({ id: 4 })], 1)));
+    await store.fetchOrders(1);
+    fetchMock.mockResolvedValueOnce(unauthorized());
+
+    await store.changeStatus(4, 'In Progress');
+
+    expect(auth.isSignedIn).toBe(false);
+    expect(auth.message).toBe(SESSION_EXPIRED_MESSAGE);
+    expect(store.notice).toBeNull();
+    expect(store.orders[0]?.status).toBe('Pending');
+    expect(store.isSaving(4)).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the session for errors other than 401', async () => {
+    const { auth, store } = signedIn();
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ error: { message: 'Validation failed', details: [] } }, 400),
+    );
+
+    await store.createOrder(input).catch(() => undefined);
+
+    expect(auth.isSignedIn).toBe(true);
   });
 });

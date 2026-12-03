@@ -52,6 +52,7 @@ describe('listOrders', () => {
     await listOrders({ limit: 20, offset: 0 });
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/orders?limit=20&offset=0');
+    expect(fetchMock.mock.calls[0]?.[1]?.headers).not.toHaveProperty('Authorization');
   });
 
   it('sends the sort', async () => {
@@ -161,7 +162,7 @@ describe('gateway and proxy errors', () => {
   it('keeps our own message if a 503 carries our error shape', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ error: { message: 'Down for maintenance' } }, 503));
 
-    const error = await catchError(createOrder({ productName: 'A', quantity: 1, dueDate: '2026-12-31' }));
+    const error = await catchError(createOrder({ productName: 'A', quantity: 1, dueDate: '2026-12-31' }, 'test-token'));
 
     expect(error.status).toBe(503);
     expect(error.message).toBe('Down for maintenance');
@@ -183,14 +184,27 @@ describe('createOrder', () => {
     const created = makeOrder({ id: 47, ...input });
     fetchMock.mockResolvedValue(jsonResponse(created, 201));
 
-    const result = await createOrder(input);
+    const result = await createOrder(input, 'test-token');
 
     expect(result).toEqual(created);
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/orders');
     const init = requestInit();
     expect(init.method).toBe('POST');
-    expect(init.headers).toMatchObject({ 'Content-Type': 'application/json' });
+    expect(init.headers).toMatchObject({
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer test-token',
+    });
     expect(JSON.parse(String(init.body))).toEqual(input);
+  });
+
+  it('sends no Authorization header without a token', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ error: { message: 'Authentication required' } }, 401));
+
+    const error = await catchError(createOrder(input, null));
+
+    expect(requestInit().headers).not.toHaveProperty('Authorization');
+    expect(error.status).toBe(401);
+    expect(error.message).toBe('Authentication required');
   });
 
   it('keeps 400 field problems on the ApiError', async () => {
@@ -202,7 +216,7 @@ describe('createOrder', () => {
       jsonResponse({ error: { message: 'Validation failed', details } }, 400),
     );
 
-    const error = await catchError(createOrder({ ...input, quantity: 0 }));
+    const error = await catchError(createOrder({ ...input, quantity: 0 }, 'test-token'));
 
     expect(error.status).toBe(400);
     expect(error.details).toEqual(details);
@@ -215,11 +229,12 @@ describe('updateOrderStatus', () => {
     const updated = makeOrder({ id: 4, status: 'In Progress' });
     fetchMock.mockResolvedValue(jsonResponse(updated));
 
-    const result = await updateOrderStatus(4, 'In Progress');
+    const result = await updateOrderStatus(4, 'In Progress', 'test-token');
 
     expect(result).toEqual(updated);
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/orders/4');
     expect(requestInit().method).toBe('PATCH');
+    expect(requestInit().headers).toMatchObject({ Authorization: 'Bearer test-token' });
     expect(JSON.parse(String(requestInit().body))).toEqual({ status: 'In Progress' });
   });
 
@@ -236,7 +251,7 @@ describe('updateOrderStatus', () => {
       ),
     );
 
-    const error = await catchError(updateOrderStatus(4, 'Pending'));
+    const error = await catchError(updateOrderStatus(4, 'Pending', 'test-token'));
 
     expect(error.status).toBe(409);
     expect(error.message).toBe('Cannot change status from Completed to Pending');

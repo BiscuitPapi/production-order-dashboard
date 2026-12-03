@@ -5,6 +5,9 @@ production orders. Vue 3 frontend, Express 5 API, SQLite.
 
 **Live demo:** https://production-order-dashboard.onrender.com
 
+**Demo login:** username `admin`, password `testAdmin123`. Viewing
+orders needs no login; creating orders and changing status do.
+
 The free instance sleeps when idle, so the first load can take about a minute.
 Data resets to the seed data on every restart or redeploy. See
 [deployment](docs/deploy.md).
@@ -36,6 +39,9 @@ A production manager can:
   to.
 - **Change an order's status** with buttons that offer only the allowed moves:
   Start, Complete, Back to Pending. Completed is final.
+- **Sign in to make changes.** Anyone can view the list. Creating orders and
+  changing status need the demo login; signed out, the form and the status
+  buttons are replaced by a short message with a Sign in button.
 - **See which orders to do first.** Each open order has a priority score from 0
   to 100 and a level (High, Medium, Low), worked out from how soon it is due and
   how large it is. It is a **rule-based heuristic, not machine learning**; the
@@ -75,6 +81,16 @@ npm run dev
 
 Then open **http://localhost:5173**.
 
+Viewing works as is. **To sign in locally**, start the backend with a made-up
+demo user instead (these values are examples, not real credentials):
+
+```bash
+AUTH_USERNAME=demo AUTH_PASSWORD=local-only-password npm run dev
+```
+
+Without them the backend warns at startup and sign-in always fails. It also
+warns that it is using a dev-only `JWT_SECRET`, which is fine locally.
+
 The seed dates are **relative to the day you seed**: some orders are overdue,
 some due soon, and one is completed. Seeding only fills an empty database. To
 start again, stop the backend, delete `backend/data/orders.db` (and the
@@ -109,9 +125,12 @@ Open http://localhost:3000. Afterwards, delete the scratch database:
 | `DATABASE_PATH` | `./data/orders.db` | SQLite file. Used by the server and by `npm run seed`. |
 | `STATIC_DIR` | unset (API only) | Folder with the built frontend. It must contain `index.html`, or the server exits with a clear message. |
 | `SEED_ON_BOOT` | unset (off) | Seeds an empty database at startup. Only the exact value `true` turns it on. |
+| `JWT_SECRET` | dev-only secret, with a warning | Signs sign-in tokens. **Required when `NODE_ENV=production`** (the server exits without it), and at least 32 characters wherever it is set. Generate with `openssl rand -base64 32`. |
+| `AUTH_USERNAME` | unset | The single demo user's name. |
+| `AUTH_PASSWORD` | unset | Its password. If either is unset, sign-in always fails and writes are disabled (startup warns). |
 
 All of these steps were run on a fresh clone of `main` on 2026-12-04 with Node
-24.5.0.
+24.5.0. The local sign-in step was added in #14 and checked on the working copy.
 
 ## Technical choices
 
@@ -121,6 +140,7 @@ All of these steps were run on a fresh clone of `main` on 2026-12-04 with Node
 | **Express 5** | A minimal, well-known HTTP layer. Version 5 forwards errors from async handlers to the error handler without wrappers. |
 | **better-sqlite3** | One file, no server to run, synchronous and fast. A `STRICT` table and `CHECK` constraints guard the data ([data model](docs/data-model.md)). |
 | **zod** | One schema both validates a request and gives its TypeScript type. Every problem is reported, not only the first. |
+| **jose** (JWT) | Maintained, no dependencies, built on Web Crypto. Verification allows only HS256 and takes the injected clock, so expiry tests are exact. It is ESM-only, so Jest transforms it ([CLAUDE.md](CLAUDE.md), "Authentication"). |
 | **Jest + supertest** | Backend tests run the real Express app in memory, with no network or port. |
 | **Vitest + Vue Test Utils** (jsdom) | Same config as Vite; components are mounted and driven the way a user would. |
 | **Node 24 LTS** | Current LTS (Node 25 is end-of-life); Render also uses 24. Pinned in `.nvmrc` and `engines`. |
@@ -141,7 +161,7 @@ flowchart LR
   A -->|JSON over HTTP| R[Express routes]
   subgraph Backend [Express app: createApp]
     R --> Ctl[Controllers<br/>HTTP + zod validation]
-    Ctl --> Svc[Services<br/>transitions, priority]
+    Ctl --> Svc[Services<br/>transitions, priority, auth]
     Svc --> Repo[Repository<br/>SQL]
   end
   Repo --> DB[(SQLite)]
@@ -151,13 +171,19 @@ flowchart LR
 **Backend layers** (routes → controllers → services → repository):
 - **Controllers** handle HTTP only: they parse and validate input with zod, call
   a service, and send JSON.
-- **Services** hold the business rules: the allowed status changes and the
-  priority score (`calculatePriority`, a pure function).
+- **Services** hold the business rules: the allowed status changes, the
+  priority score (`calculatePriority`, a pure function), and sign-in and token
+  checks (`auth.service`).
+- **Writes are guarded by middleware.** `requireAuth` runs on `POST` and `PATCH`
+  before the controller, so a request without a valid token never reaches
+  validation.
 - **Only the repository touches the database**, through prepared statements.
 
 **Errors** always have one shape, `{ "error": { "message": "…", "details": … } }`,
 with `details` optional. One error handler maps them to status codes:
 - **400:** validation, or malformed JSON
+- **401:** missing, invalid or expired token, or wrong login (with
+  `WWW-Authenticate: Bearer`)
 - **404:** unknown order or route
 - **409:** a status change that isn't allowed
 - **500:** anything else. The message is generic; the cause is logged and never
@@ -165,10 +191,12 @@ with `details` optional. One error handler maps them to status codes:
 
 The full list is in [docs/api.md](docs/api.md#errors).
 
-**`createApp(db, { now, staticDir })`** builds the app from an injected database
-and clock:
+**`createApp(db, { now, staticDir, auth })`** builds the app from an injected
+database, clock and auth settings:
 - `server.ts` passes a real file and `new Date`.
-- Tests pass an in-memory database and a fixed time, so "today" is predictable.
+- Tests pass an in-memory database and a fixed time, so "today" and token expiry
+  are predictable. Left out, `auth` means no demo user, so every write is
+  rejected.
 - `server.ts` reads the config first and fails fast on bad values.
 
 **In production**, `STATIC_DIR` points at `frontend/dist`. Express mounts
@@ -177,17 +205,17 @@ unknown `/api/...` path still gets the JSON error, never `index.html`.
 
 ## Testing strategy
 
-**372 automated tests:** 165 backend (Jest, 10 files) and 207 frontend (Vitest,
-12 files). All pass, counted on 2026-12-04.
+**478 automated tests:** 222 backend (Jest, 12 files) and 256 frontend (Vitest,
+16 files). All pass, counted on 2026-12-04 after #14.
 
 | Side | Level | What | Files |
 |---|---|---|---|
-| Backend | Unit | The priority formula (pure function), the service rules (with an in-memory fake repository), config parsing | `priority`, `order.service`, `config` |
+| Backend | Unit | The priority formula (pure function), the service rules (with an in-memory fake repository), config parsing, sign-in and token checks (fixed clock, forged, expired and `alg: none` tokens) | `priority`, `order.service`, `config`, `auth.service` |
 | Backend | Integration, real SQLite in memory | Schema and constraints, repository queries, seeding, startup | `database`, `order.repository`, `seed`, `startup` |
-| Backend | Integration, HTTP | The whole app through `createApp` and supertest: status codes, error shapes, paging, sorting, static serving | `orders.api`, `health`, `static` |
-| Frontend | Unit | API client (with `fetch` mocked), Pinia store, transition and form rules, date helpers, CSS token contrast and rules | `api/orders`, `stores/orders`, `domain/*`, `utils/date`, `styles/*` |
-| Frontend | Component | Form, list and badges mounted in jsdom with Vue Test Utils: validation, focus after each action, live-region text, paging and sorting | `CreateOrderForm`, `OrderList`, `PriorityBadge`, `App` |
-| Frontend | Accessibility | axe-core on the whole app in five states, plus structure checks (lang, one h1, labels, landmarks) | `a11y` |
+| Backend | Integration, HTTP | The whole app through `createApp` and supertest: status codes, error shapes, paging, sorting, login, 401s on writes, public reads, nothing logged on rejected tokens, static serving | `orders.api`, `auth.api`, `health`, `static` |
+| Frontend | Unit | API clients (with `fetch` mocked), Pinia stores (including sessionStorage and sign-out on 401), transition and form rules, date helpers, CSS token contrast and rules | `api/*`, `stores/*`, `domain/*`, `utils/date`, `styles/*` |
+| Frontend | Component | Forms, list, app bar and badges mounted in jsdom with Vue Test Utils: validation, focus after each action, live-region text, paging and sorting, signed-out views | `CreateOrderForm`, `SignInForm`, `AuthBar`, `OrderList`, `PriorityBadge`, `App` |
+| Frontend | Accessibility | axe-core on the whole app in eight states (three of them signed out), plus structure checks (lang, one h1, labels, landmarks) | `a11y` |
 
 How the tests stay reliable:
 - **Injected clock and in-memory database.** `createApp(db, { now })` and the
@@ -342,12 +370,23 @@ Today, many production teams keep track of orders by hand: in WhatsApp chats, te
 - **Default list order** is due date, then ID, so pages are stable.
 - **Seed data** is six sample orders with dates relative to the day of seeding.
   It only fills an empty database.
-- **One kind of user, no sign-in.** Anyone who can open the app can create and
-  update orders.
+- **One demo user.** Anyone can read orders. Creating orders and changing status
+  need the demo login; there are no roles.
 
 ## Known limitations
 
-- **No authentication or roles** (JWT auth is #14).
+- **Simple auth, on purpose** (#14):
+  - **One demo user** from environment variables; no users table and no roles.
+  - **The token is kept in sessionStorage,** so it survives a reload but not
+    closing the tab. Script injected into the page (XSS) could read it; an
+    httpOnly cookie would hide it from scripts but needs CSRF protection
+    instead. With no user-generated HTML in the app, sessionStorage was the
+    simpler choice.
+  - **No rate limiting on login,** so passwords could be guessed repeatedly;
+    a real deployment would add it.
+  - **No refresh or revocation.** A token lasts 1 hour; then the next write
+    gets a 401 and the app asks you to sign in again. Changing `JWT_SECRET`
+    signs everyone out.
 - **The free hosting tier sleeps** after 15 minutes without traffic (about a
   minute to wake), and **data resets** to the seed data on every restart or
   redeploy. The SQLite file isn't persistent there ([deploy](docs/deploy.md)).
@@ -388,5 +427,3 @@ doesn't include the separate practice run.
 What was cut:
 - **Demo video:** optional in the brief. The live URL and screenshots are
   provided instead.
-- **JWT authentication** (#14, a stretch goal). Without it, anyone with the URL
-  can change orders.

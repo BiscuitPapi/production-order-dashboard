@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import { ApiError, isFieldProblems } from '../api/orders';
 import {
   NEW_ORDER_FIELDS,
@@ -8,10 +8,13 @@ import {
   type FieldErrors,
   type NewOrderField,
 } from '../domain/new-order';
+import { useAuthStore } from '../stores/auth';
 import { useOrdersStore } from '../stores/orders';
 import { localToday } from '../utils/date';
+import SignInForm from './SignInForm.vue';
 
 const store = useOrdersStore();
+const auth = useAuthStore();
 
 const productName = ref('');
 const quantity = ref<string | number>('');
@@ -26,6 +29,38 @@ const today = ref(localToday());
 const productNameInput = ref<HTMLInputElement | null>(null);
 const quantityInput = ref<HTMLInputElement | null>(null);
 const dueDateInput = ref<HTMLInputElement | null>(null);
+const heading = ref<HTMLElement | null>(null);
+const signedOutPrompt = ref<HTMLElement | null>(null);
+const promptSignInButton = ref<HTMLButtonElement | null>(null);
+
+/*
+ * Focus after auth changes goes to a neutral element, never to an action button:
+ * signed in -> the "New order" heading; signed out (button or a 401) -> the
+ * signed-out message. Cancel on the sign-in form -> this panel's Sign in button,
+ * because the button that opened the form is no longer on the page.
+ */
+watch(
+  () => auth.isSignedIn,
+  async (signedIn) => {
+    if (signedIn) {
+      errors.value = {};
+      formError.value = '';
+    }
+    await nextTick();
+    (signedIn ? heading : signedOutPrompt).value?.focus();
+  },
+);
+
+watch(
+  () => auth.signInOpen,
+  async (open) => {
+    if (open || auth.isSignedIn) {
+      return;
+    }
+    await nextTick();
+    promptSignInButton.value?.focus();
+  },
+);
 
 const inputs: Record<NewOrderField, typeof productNameInput> = {
   productName: productNameInput,
@@ -109,6 +144,10 @@ async function onSubmit(): Promise<void> {
     await nextTick();
     productNameInput.value?.focus();
   } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      // The store has signed out and announced it; the form is replaced by the prompt.
+      return;
+    }
     showServerError(error);
     await focusFirstInvalidField();
   } finally {
@@ -122,7 +161,11 @@ async function onSubmit(): Promise<void> {
     class="create-order panel"
     aria-labelledby="new-order-heading"
   >
-    <h2 id="new-order-heading">
+    <h2
+      id="new-order-heading"
+      ref="heading"
+      tabindex="-1"
+    >
       New order
     </h2>
 
@@ -134,7 +177,28 @@ async function onSubmit(): Promise<void> {
       {{ successMessage }}
     </p>
 
+    <div
+      v-if="!auth.isSignedIn && !auth.signInOpen"
+      ref="signedOutPrompt"
+      class="signed-out"
+      tabindex="-1"
+      data-test="signed-out-prompt"
+    >
+      <p>Sign in to create orders or change their status.</p>
+      <button
+        ref="promptSignInButton"
+        type="button"
+        class="btn btn-secondary"
+        @click="auth.openSignIn()"
+      >
+        Sign in
+      </button>
+    </div>
+
+    <SignInForm v-else-if="!auth.isSignedIn" />
+
     <form
+      v-else
       class="create-order__form"
       novalidate
       @submit.prevent="onSubmit"
@@ -229,6 +293,14 @@ async function onSubmit(): Promise<void> {
 .create-order__form {
   display: grid;
   gap: var(--space-4);
+}
+
+.signed-out {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-text-muted);
 }
 
 .field {

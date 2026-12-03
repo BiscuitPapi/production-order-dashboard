@@ -31,3 +31,14 @@ export function jsonResponse(body: unknown, status = 200): Response {
     headers: { 'Content-Type': 'application/json' },
   });
 }
+
+/**
+ * Stores a signed-in session with a fake token, as the auth store would after a
+ * sign-in. Call it before the store is first used (before mounting).
+ */
+export function storeTestSession(username = 'test-user'): void {
+  sessionStorage.setItem(
+    'pod.auth',
+    JSON.stringify({ token: 'test-token', username, expiresAt: '2999-01-01T00:00:00.000Z' }),
+  );
+}

@@ -3,13 +3,71 @@
 JSON over HTTP. All endpoints are under `/api`. Request bodies must be sent with
 `Content-Type: application/json`.
 
-| Method | Path | Purpose | Success |
-|---|---|---|---|
-| GET | `/api/health` | Liveness check | 200 |
-| GET | `/api/orders` | List orders (paged, filterable) | 200 |
-| GET | `/api/orders/:id` | Get one order | 200 |
-| POST | `/api/orders` | Create an order | 201 |
-| PATCH | `/api/orders/:id` | Change an order's status | 200 |
+| Method | Path | Purpose | Token | Success |
+|---|---|---|---|---|
+| GET | `/api/health` | Liveness check | no | 200 |
+| POST | `/api/auth/login` | Sign in, get a token | no | 200 |
+| GET | `/api/orders` | List orders (paged, filterable) | no | 200 |
+| GET | `/api/orders/:id` | Get one order | no | 200 |
+| POST | `/api/orders` | Create an order | **yes** | 201 |
+| PATCH | `/api/orders/:id` | Change an order's status | **yes** | 200 |
+
+Reads are public. Creating an order and changing its status need a token; see
+[Authentication](#authentication).
+
+## Authentication
+
+There is one demo user, set on the server with `AUTH_USERNAME` and
+`AUTH_PASSWORD` (see [deploy](deploy.md#service-settings)). If either is unset,
+login always fails, so writes are disabled.
+
+### POST /api/auth/login
+
+**Body** (exactly these fields): `username` and `password`, each a non-empty
+string of at most 200 characters.
+
+```bash
+curl -i -X POST http://localhost:3000/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"demo","password":"your-password"}'
+```
+
+```http
+HTTP/1.1 200 OK
+
+{ "token": "eyJhbGciOiJIUzI1NiJ9…", "expiresAt": "2026-12-04T11:00:00.000Z" }
+```
+
+- The token is a JWT signed with HS256 (`JWT_SECRET` on the server). Its subject
+  is the username, and it expires **1 hour** after login (`expiresAt`). There is
+  no refresh: sign in again.
+- Wrong credentials give **401** `Invalid username or password`. The message
+  never says which part was wrong.
+- An invalid body gives **400** `Validation failed` with `details`.
+
+### Sending the token
+
+Send it as `Authorization: Bearer <token>` on `POST /api/orders` and
+`PATCH /api/orders/:id`. The examples below use a shell variable:
+
+```bash
+TOKEN='<token from the login response>'
+```
+
+The token is checked **before** the body is validated. Without a valid token the
+answer is **401** with a `WWW-Authenticate: Bearer` header:
+
+| Case | Message |
+|---|---|
+| No `Authorization` header | `Authentication required` |
+| Not `Bearer <token>`, malformed, wrong signature, expired, or for a user that no longer exists | `Invalid or expired token` |
+
+```http
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer
+
+{ "error": { "message": "Authentication required" } }
+```
 
 ## The order object
 
@@ -144,7 +202,8 @@ HTTP/1.1 404 Not Found
 
 ## POST /api/orders
 
-Creates an order. New orders always start as `Pending`, and the server sets
+Creates an order. **Needs a token** ([Authentication](#authentication)). New
+orders always start as `Pending`, and the server sets
 `id`, `status`, `createdAt` and `updatedAt`.
 
 **Body** (exactly these fields; unknown fields are rejected):
@@ -157,6 +216,7 @@ Creates an order. New orders always start as `Pending`, and the server sets
 
 ```bash
 curl -i -X POST http://localhost:3000/api/orders \
+  -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"productName":"Steel bracket","quantity":50,"dueDate":"2026-12-20"}'
 ```
@@ -180,6 +240,7 @@ Invalid body. Every problem is listed:
 
 ```bash
 curl -i -X POST http://localhost:3000/api/orders \
+  -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"productName":"  ","quantity":1.5,"dueDate":"2026-02-30","priority":"high"}'
 ```
@@ -202,7 +263,8 @@ HTTP/1.1 400 Bad Request
 
 ## PATCH /api/orders/:id
 
-Changes the status. The body must contain `status` and nothing else. The server
+Changes the status. **Needs a token** ([Authentication](#authentication)). The
+body must contain `status` and nothing else. The server
 sets the status you send; it never toggles or picks the next status.
 
 Allowed changes:
@@ -217,6 +279,7 @@ Any other change, including a change to the same status, returns **409**.
 
 ```bash
 curl -i -X PATCH http://localhost:3000/api/orders/1 \
+  -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"status":"In Progress"}'
 ```
@@ -328,6 +391,9 @@ Every error has the same shape:
 |---|---|---|
 | 400 | Invalid body, `:id` or query parameter | `Validation failed` (with `details`) |
 | 400 | Body is not valid JSON | `Malformed JSON body` |
+| 401 | Write without an `Authorization` header (sent with `WWW-Authenticate: Bearer`) | `Authentication required` |
+| 401 | Write with a malformed, forged or expired token | `Invalid or expired token` |
+| 401 | Login with wrong credentials, or no demo user configured | `Invalid username or password` |
 | 404 | No order with that id | `Order <id> not found` |
 | 404 | No such route under `/api` (including unsupported methods) | `Route not found` |
 | 409 | Status change not allowed | `Cannot change status from <from> to <to>` |

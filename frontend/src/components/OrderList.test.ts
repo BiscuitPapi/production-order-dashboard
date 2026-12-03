@@ -2,7 +2,8 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderStatus } from '../types/order';
-import { jsonResponse, makeOrder, makeOrders, makePage } from '../test/fixtures';
+import { jsonResponse, makeOrder, makeOrders, makePage, storeTestSession } from '../test/fixtures';
+import { SESSION_EXPIRED_MESSAGE, useAuthStore } from '../stores/auth';
 import OrderList from './OrderList.vue';
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -11,6 +12,8 @@ let wrapper: VueWrapper | undefined;
 
 beforeEach(() => {
   setActivePinia(createPinia());
+  // Signed in: status buttons only show for a signed-in user.
+  storeTestSession();
   vi.stubGlobal('fetch', fetchMock);
 });
 
@@ -541,5 +544,68 @@ describe('OrderList status buttons', () => {
 
     expect(w.find('tr[data-order-id="4"]').exists()).toBe(false);
     expect(document.activeElement).toBe(w.get('.table-scroll').element);
+  });
+});
+
+describe('OrderList: signed out', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    setActivePinia(createPinia());
+  });
+
+  it('hides the Actions column and shows one sign-in hint instead', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makePage(makeOrders(2), 2)));
+
+    const w = await mountList();
+
+    expect(w.findAll('th').map((th) => th.text())).not.toContain('Actions');
+    expect(w.findAll('tbody tr')[0]?.findAll('td')).toHaveLength(6);
+    expect(w.findAll('tbody button')).toHaveLength(0);
+    expect(w.get('[data-test="orders-sign-in-hint"]').text()).toContain(
+      "Sign in to change an order's status.",
+    );
+  });
+
+  it('opens the sign-in form from the hint', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makePage(makeOrders(1), 1)));
+    const w = await mountList();
+
+    await button(w, 'Sign in').trigger('click');
+
+    expect(useAuthStore().signInOpen).toBe(true);
+  });
+
+  it('shows no hint while signed in', async () => {
+    storeTestSession();
+    setActivePinia(createPinia());
+    fetchMock.mockResolvedValue(jsonResponse(makePage(makeOrders(1), 1)));
+
+    const w = await mountList();
+
+    expect(w.find('[data-test="orders-sign-in-hint"]').exists()).toBe(false);
+    expect(w.findAll('th').map((th) => th.text())).toContain('Actions');
+  });
+});
+
+describe('OrderList: session expiry', () => {
+  it('on 401 from a status change signs out, hides the buttons and does not refocus the row', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(makePage([makeOrder({ id: 4, productName: 'Shaft' })], 1)))
+      .mockResolvedValueOnce(jsonResponse({ error: { message: 'Invalid or expired token' } }, 401));
+    wrapper = mount(OrderList, { attachTo: document.body });
+    await flushPromises();
+    const start = button(wrapper, 'Start');
+    (start.element as HTMLButtonElement).focus();
+
+    await start.trigger('click');
+    await flushPromises();
+
+    expect(useAuthStore().isSignedIn).toBe(false);
+    expect(useAuthStore().message).toBe(SESSION_EXPIRED_MESSAGE);
+    expect(wrapper.findAll('tbody button')).toHaveLength(0);
+    expect(document.activeElement).not.toBe(
+      wrapper.find('[data-test="status-cell"]').element,
+    );
+    expect(wrapper.find('[data-test="notice-alert"]').exists()).toBe(false);
   });
 });

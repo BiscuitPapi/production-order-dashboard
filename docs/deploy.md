@@ -31,6 +31,16 @@ Create a **Web Service** from the GitHub repo, then use:
 | `STATIC_DIR` | `../frontend/dist` | Built frontend, relative to `backend/` (where the start command runs). |
 | `DATABASE_PATH` | `./data/orders.db` | SQLite file, relative to `backend/`. |
 | `SEED_ON_BOOT` | `true` | Seed sample orders when the database is empty. Only the exact string `true` enables it. |
+| `JWT_SECRET` | *(generated, secret)* | Signs sign-in tokens. **Required**: Render runs with `NODE_ENV=production`, where the server exits without it. At least 32 characters. Generate it with `openssl rand -base64 32`. |
+| `AUTH_USERNAME` | *(your choice)* | The demo user's name. |
+| `AUTH_PASSWORD` | *(your choice, secret)* | The demo user's password. If it or `AUTH_USERNAME` is unset, sign-in always fails, so nobody can create orders or change status. |
+
+**Set the three auth variables in Render only** (Environment tab), never in the
+repo. **Set them before merging the auth change**: with Auto-Deploy on, the
+merge deploys at once, and without `JWT_SECRET` the new instance exits on
+start. It never passes its health check, so the deploy fails and the previous
+version keeps serving (see [Health check](#health-check)). Changing `JWT_SECRET` signs everyone out,
+because existing tokens stop verifying.
 
 **Do not set these:**
 - **`PORT`.** Render sets it, and the server reads it. Render's default is `10000`.
@@ -152,9 +162,16 @@ cd frontend && npm ci && npm run build && cd ../backend && npm ci && npm run bui
 STATIC_DIR=../frontend/dist DATABASE_PATH=/tmp/orders-deploy-check.db SEED_ON_BOOT=true npm start
 ```
 
-Expected log:
+Locally `NODE_ENV` isn't set, so the server falls back to a dev-only secret and
+writes are disabled until you add a demo user. To sign in, prefix the start
+command with made-up values, for example
+`AUTH_USERNAME=demo AUTH_PASSWORD=local-only-password`.
+
+Expected log without them:
 
 ```
+Warning: JWT_SECRET is not set; using an insecure development-only secret. Set JWT_SECRET before deploying.
+Warning: AUTH_USERNAME or AUTH_PASSWORD is not set; sign-in always fails, so creating orders and changing status are disabled.
 Seeded 6 orders.
 Listening on port 3000 (API and /…/frontend/dist)
 ```
@@ -183,9 +200,10 @@ Afterwards, delete the scratch database:
   render.com/docs/disks). With `SEED_ON_BOOT=true`, every fresh start gets the 6
   sample orders again. Orders created in the demo disappear after a sleep or a
   deploy.
-- **No authentication.** Anyone with the URL can create orders and change their
-  status. That's acceptable for a demo whose data resets anyway. JWT auth (#14)
-  would address it.
+- **One demo user, simple auth.** Reads are public; writes need a token from
+  `POST /api/auth/login` (#14). There is one user from env variables, no rate
+  limiting on login, and no way to revoke a token before its 1-hour expiry other
+  than changing `JWT_SECRET`.
 - **Postgres is the production path.** A real deployment needs a managed database
   instead of a local SQLite file. Only `backend/src/repositories/` touches the
   database (routes → controllers → services → repository), so moving to

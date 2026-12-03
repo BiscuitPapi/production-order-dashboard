@@ -13,6 +13,9 @@
   --color-row-hover: #f7f9fb;
   --color-shell: #16324d;
   --color-on-shell: #ffffff;
+  --color-shell-hover: #0e2236;
+  /* The page's focus ring is too dark to see on the app bar. */
+  --color-focus-on-shell: #ffffff;
 
   /* Text */
   --color-text: #1b2430;
@@ -233,6 +236,21 @@ input:focus-within {
 
 .btn:active {
   transform: translateY(1px);
+}
+
+/* Outlined button for the dark app bar. */
+.btn-on-shell {
+  background: transparent;
+  color: var(--color-on-shell);
+  border-color: var(--color-on-shell);
+}
+
+.btn-on-shell:hover {
+  background: var(--color-shell-hover);
+}
+
+.app-bar :focus-visible {
+  outline-color: var(--color-focus-on-shell);
 }
 
 /* Disabled (native) and busy (aria-disabled, keeps focus) look the same. */

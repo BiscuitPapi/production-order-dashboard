@@ -1,10 +1,12 @@
 import type { Express } from 'express';
+import { SignJWT } from 'jose';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { IN_MEMORY, migrate, openDatabase, type Db } from '../src/db/database.js';
 import type { Order, OrderStatus } from '../src/domain/order.js';
 import { seedIfEmpty } from '../src/db/seed.js';
 import { createOrderRepository } from '../src/repositories/order.repository.js';
+import { TEST_AUTH, TEST_SECRET, TEST_USERNAME, bearer } from './helpers/auth.js';
 
 const NOW = new Date('2026-06-15T10:00:00.000Z');
 const TODAY = '2026-06-15';
@@ -14,11 +16,14 @@ const validBody = { productName: 'Steel bracket', quantity: 50, dueDate: '2026-0
 
 let db: Db;
 let app: Express;
+/** Authorization header value for the fake test user, valid at NOW. */
+let auth: string;
 
-beforeEach(() => {
+beforeEach(async () => {
   db = openDatabase(IN_MEMORY);
   migrate(db);
-  app = createApp(db, { now });
+  app = createApp(db, { now, auth: TEST_AUTH });
+  auth = await bearer(app);
 });
 
 afterEach(() => {
@@ -50,7 +55,7 @@ function detailPaths(body: { error: { details?: { path: string }[] } }): string[
 describe('POST /api/orders', () => {
   it('creates a Pending order and returns 201', async () => {
     const res = await request(app)
-      .post('/api/orders')
+      .post('/api/orders').set('Authorization', auth)
       .send({ ...validBody, productName: '  Steel bracket  ' });
 
     expect(res.status).toBe(201);
@@ -72,7 +77,7 @@ describe('POST /api/orders', () => {
 
   it('accepts a due date of today (UTC)', async () => {
     const res = await request(app)
-      .post('/api/orders')
+      .post('/api/orders').set('Authorization', auth)
       .send({ ...validBody, dueDate: TODAY });
 
     expect(res.status).toBe(201);
@@ -92,7 +97,7 @@ describe('POST /api/orders', () => {
     ['unknown field', { priority: 'high' }, 'priority'],
   ])('returns 400 for %s', async (_case, override, path) => {
     const res = await request(app)
-      .post('/api/orders')
+      .post('/api/orders').set('Authorization', auth)
       .send({ ...validBody, ...override });
 
     expect(res.status).toBe(400);
@@ -101,7 +106,7 @@ describe('POST /api/orders', () => {
   });
 
   it('returns 400 listing every missing field', async () => {
-    const res = await request(app).post('/api/orders').send({});
+    const res = await request(app).post('/api/orders').set('Authorization', auth).send({});
 
     expect(res.status).toBe(400);
     expect(detailPaths(res.body).sort()).toEqual(['dueDate', 'productName', 'quantity']);
@@ -109,7 +114,7 @@ describe('POST /api/orders', () => {
 
   it('does not store an order when validation fails', async () => {
     await request(app)
-      .post('/api/orders')
+      .post('/api/orders').set('Authorization', auth)
       .send({ ...validBody, quantity: 0 });
 
     const list = await request(app).get('/api/orders');
@@ -232,10 +237,11 @@ describe('PATCH /api/orders/:id', () => {
   it('changes the status and updatedAt', async () => {
     const order = insert('2026-07-01', 'Pending');
     const later = new Date('2026-06-15T12:30:00.000Z');
-    const laterApp = createApp(db, { now: () => later });
+    const laterApp = createApp(db, { now: () => later, auth: TEST_AUTH });
 
     const res = await request(laterApp)
       .patch(`/api/orders/${order.id}`)
+      .set('Authorization', await bearer(laterApp))
       .send({ status: 'In Progress' });
 
     expect(res.status).toBe(200);
@@ -250,7 +256,7 @@ describe('PATCH /api/orders/:id', () => {
   it('returns priority null once an order is Completed', async () => {
     const order = insert('2026-07-01', 'In Progress');
 
-    const res = await request(app).patch(`/api/orders/${order.id}`).send({ status: 'Completed' });
+    const res = await request(app).patch(`/api/orders/${order.id}`).set('Authorization', auth).send({ status: 'Completed' });
 
     expect(res.status).toBe(200);
     expect(res.body.priority).toBeNull();
@@ -259,7 +265,7 @@ describe('PATCH /api/orders/:id', () => {
   it('returns 409 naming both statuses for an invalid transition', async () => {
     const order = insert('2026-07-01', 'Completed');
 
-    const res = await request(app).patch(`/api/orders/${order.id}`).send({ status: 'Pending' });
+    const res = await request(app).patch(`/api/orders/${order.id}`).set('Authorization', auth).send({ status: 'Pending' });
 
     expect(res.status).toBe(409);
     expect(res.body).toEqual({
@@ -273,7 +279,7 @@ describe('PATCH /api/orders/:id', () => {
   it('returns 409 when the status is unchanged', async () => {
     const order = insert('2026-07-01', 'Pending');
 
-    const res = await request(app).patch(`/api/orders/${order.id}`).send({ status: 'Pending' });
+    const res = await request(app).patch(`/api/orders/${order.id}`).set('Authorization', auth).send({ status: 'Pending' });
 
     expect(res.status).toBe(409);
     expect(res.body.error.message).toBe('Cannot change status from Pending to Pending');
@@ -282,21 +288,21 @@ describe('PATCH /api/orders/:id', () => {
   it('leaves the order unchanged after a rejected transition', async () => {
     const order = insert('2026-07-01', 'Pending');
 
-    await request(app).patch(`/api/orders/${order.id}`).send({ status: 'Completed' });
+    await request(app).patch(`/api/orders/${order.id}`).set('Authorization', auth).send({ status: 'Completed' });
 
     const res = await request(app).get(`/api/orders/${order.id}`);
     expect(res.body).toEqual({ ...order, priority: LOW_33 });
   });
 
   it('returns 404 for an unknown id', async () => {
-    const res = await request(app).patch('/api/orders/999').send({ status: 'In Progress' });
+    const res = await request(app).patch('/api/orders/999').set('Authorization', auth).send({ status: 'In Progress' });
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: { message: 'Order 999 not found' } });
   });
 
   it('returns 400 for an invalid id', async () => {
-    const res = await request(app).patch('/api/orders/abc').send({ status: 'In Progress' });
+    const res = await request(app).patch('/api/orders/abc').set('Authorization', auth).send({ status: 'In Progress' });
 
     expect(res.status).toBe(400);
     expect(detailPaths(res.body)).toEqual(['id']);
@@ -309,7 +315,7 @@ describe('PATCH /api/orders/:id', () => {
   ])('returns 400 for %s', async (_case, body, paths) => {
     const order = insert('2026-07-01', 'Pending');
 
-    const res = await request(app).patch(`/api/orders/${order.id}`).send(body);
+    const res = await request(app).patch(`/api/orders/${order.id}`).set('Authorization', auth).send(body);
 
     expect(res.status).toBe(400);
     expect(detailPaths(res.body)).toEqual(paths);
@@ -319,7 +325,7 @@ describe('PATCH /api/orders/:id', () => {
 describe('errors', () => {
   it('returns 400 for malformed JSON', async () => {
     const res = await request(app)
-      .post('/api/orders')
+      .post('/api/orders').set('Authorization', auth)
       .set('Content-Type', 'application/json')
       .send('{"productName": "Gear",');
 
@@ -328,7 +334,7 @@ describe('errors', () => {
   });
 
   it('returns 400 when there is no JSON body', async () => {
-    const res = await request(app).post('/api/orders');
+    const res = await request(app).post('/api/orders').set('Authorization', auth);
 
     expect(res.status).toBe(400);
     expect(res.body.error.message).toBe('Validation failed');
@@ -468,5 +474,120 @@ describe('GET /api/orders?sort=', () => {
     expect(res.body.error.details).toEqual([
       { path: 'sort', message: 'sort must be one of: due, priority' },
     ]);
+  });
+});
+
+describe('authentication on writes', () => {
+  /** HS256 token for the test user, signed with `secret`, issued at `issuedAt`. */
+  function tokenSignedWith(secret: string, issuedAt: Date = NOW): Promise<string> {
+    const iat = issuedAt.getTime() / 1000;
+    return new SignJWT({})
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(TEST_USERNAME)
+      .setIssuedAt(iat)
+      .setExpirationTime(iat + 3600)
+      .sign(new TextEncoder().encode(secret));
+  }
+
+  function write(kind: 'POST' | 'PATCH', target: Express = app) {
+    if (kind === 'POST') {
+      return request(target).post('/api/orders').send(validBody);
+    }
+    const order = insert('2026-07-01', 'Pending');
+    return request(target).patch(`/api/orders/${order.id}`).send({ status: 'In Progress' });
+  }
+
+  function expect401(res: request.Response, message: string): void {
+    expect(res.status).toBe(401);
+    expect(res.headers['www-authenticate']).toBe('Bearer');
+    expect(res.body).toEqual({ error: { message } });
+  }
+
+  describe.each(['POST', 'PATCH'] as const)('%s', (kind) => {
+    it('returns 401 without a token and changes nothing', async () => {
+      const res = await write(kind);
+
+      expect401(res, 'Authentication required');
+      const list = await request(app).get('/api/orders');
+      expect(list.body.data.map((o: Order) => o.status)).toEqual(
+        kind === 'PATCH' ? ['Pending'] : [],
+      );
+    });
+
+    it.each([
+      ['another scheme', 'Basic dGVzdC11c2VyOnRlc3QtcGFzc3dvcmQ='],
+      ['Bearer without a token', 'Bearer'],
+      ['a malformed token', 'Bearer not-a-jwt'],
+    ])('returns 401 for %s', async (_label, header) => {
+      const res = await write(kind).set('Authorization', header);
+
+      expect(res.status).toBe(401);
+      expect(res.headers['www-authenticate']).toBe('Bearer');
+    });
+
+    it('returns 401 for a token with a bad signature', async () => {
+      const forged = await tokenSignedWith('another-secret-another-secret-another-1');
+
+      expect401(await write(kind).set('Authorization', `Bearer ${forged}`), 'Invalid or expired token');
+    });
+
+    it('returns 401 for an expired token (fixed clock, one hour and one second later)', async () => {
+      const token = await tokenSignedWith(TEST_SECRET, NOW);
+      const later = new Date(NOW.getTime() + 3601 * 1000);
+      const laterApp = createApp(db, { now: () => later, auth: TEST_AUTH });
+
+      expect401(
+        await write(kind, laterApp).set('Authorization', `Bearer ${token}`),
+        'Invalid or expired token',
+      );
+    });
+
+    it('accepts the token up to its last second', async () => {
+      const token = await tokenSignedWith(TEST_SECRET, NOW);
+      const almost = new Date(NOW.getTime() + 3599 * 1000);
+      const almostApp = createApp(db, { now: () => almost, auth: TEST_AUTH });
+
+      const res = await write(kind, almostApp).set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(kind === 'POST' ? 201 : 200);
+    });
+
+    it('checks the token before validating the body', async () => {
+      const res =
+        kind === 'POST'
+          ? await request(app).post('/api/orders').send({})
+          : await request(app).patch('/api/orders/abc').send({ status: 'Nope' });
+
+      expect401(res, 'Authentication required');
+    });
+
+    it('rejects every token when no demo user is configured', async () => {
+      const noUser = createApp(db, { now, auth: { jwtSecret: TEST_SECRET } });
+      const token = await tokenSignedWith(TEST_SECRET);
+
+      expect401(await write(kind, noUser).set('Authorization', `Bearer ${token}`), 'Invalid or expired token');
+    });
+  });
+
+  it('keeps reads public', async () => {
+    const order = insert('2026-07-01');
+
+    expect((await request(app).get('/api/orders')).status).toBe(200);
+    expect((await request(app).get(`/api/orders/${order.id}`)).status).toBe(200);
+    expect((await request(app).get('/api/health')).status).toBe(200);
+  });
+
+  it('logs nothing when it rejects a token', async () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const forged = await tokenSignedWith('another-secret-another-secret-another-1');
+
+    await write('POST').set('Authorization', `Bearer ${forged}`);
+    await write('PATCH');
+
+    expect(log).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
   });
 });

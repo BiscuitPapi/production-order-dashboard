@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App.vue';
-import { jsonResponse, makeOrders, makePage } from './test/fixtures';
+import { jsonResponse, makeOrders, makePage, storeTestSession } from './test/fixtures';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -14,6 +14,7 @@ describe('App', () => {
       jsonResponse(makePage(makeOrders(2), 2)),
     );
     vi.stubGlobal('fetch', fetchMock);
+    storeTestSession();
 
     const wrapper = mount(App, { global: { plugins: [createPinia()] } });
     await flushPromises();
