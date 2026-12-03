@@ -978,3 +978,106 @@ It also:
 
 **What I did with it:** I planned the final QA and checked Claude Code's plan, which corrected my approach to the CI gate test: a draft PR is always blocked, so the PR was marked ready before checking. The deliberately failing PR (#27) showed the merge blocked by the failing backend check, which proves the ruleset gate works with no bypass, including for me as owner; I took a screenshot as evidence. I skipped the optional demo video and added two more
 screenshots instead. I did the VoiceOver pass myself and found no issues. I reviewed the sweep results (no tokens in history, only my noreply email in commits, intentional console logs only, repo public), resolved the open [CHECK] markers in the log honestly, and corrected the dates and time spent in "How this was built" from the commit timeline. I clicked through the live site: created an order, changed a status and sorted by priority.
+
+## 2026-12-04: JWT authentication (#14)
+
+**Prompt (verbatim):**
+
+> <pasted_content id="f10b">
+> Issue #14: JWT authentication (stretch). Plan mode first — show me the plan
+> before writing code.
+>
+> Context: read CLAUDE.md, docs/api.md, docs/deploy.md, backend config/app/
+> middleware/routes and the frontend API client, store and components first.
+> Keep the existing layering and error shape.
+>
+> Branch: git checkout main && git pull, then feat/14-jwt-auth.
+>
+> Decisions:
+> - Reads stay public (GET /api/orders, GET /api/orders/:id, /api/health).
+>   Writes (POST /api/orders, PATCH /api/orders/:id) require a valid token.
+> - One demo user from env: AUTH_USERNAME and AUTH_PASSWORD. Compare with
+>   crypto.timingSafeEqual on fixed-length hashes. No users table.
+> - POST /api/auth/login { username, password } -> 200 { token, expiresAt };
+>   wrong credentials -> 401 with a generic message (don't say which part was
+>   wrong). Validate the body with zod.
+> - Tokens: HS256 signed with JWT_SECRET, 1 hour expiry, subject = username.
+>   Use a maintained JWT library rather than hand-rolled crypto: propose one
+>   (e.g. jose), tell me its version, dependencies and licence, and confirm it
+>   works with our Node and TypeScript pins before installing.
+> - Missing/invalid/expired token on a write -> 401 { error: { message } } with
+>   a WWW-Authenticate: Bearer header. Use the injected clock for expiry checks
+>   so tests are deterministic.
+> - Config: JWT_SECRET required in production (NODE_ENV=production): fail fast
+>   with a clear message if missing or shorter than 32 characters. In dev/test,
+>   allow a clearly named fallback dev secret with a one-line startup warning.
+>   If AUTH_USERNAME/AUTH_PASSWORD are unset, login always fails (writes are
+>   effectively disabled) and startup logs a warning.
+> - Never log tokens, passwords or the secret. Never write real credentials into
+>   the repo, tests or docs — tests use obvious fake values.
+>
+> Frontend:
+> - A small "Sign in" form (username, password, visible labels, errors linked
+>   with aria-describedby, focus handling like the create form) and a "Signed in
+>   as <name> · Sign out" state in the app bar.
+> - Token kept in the store and in sessionStorage (wrapped in try/catch); cleared
+>   on sign out and on any 401.
+> - The API client sends Authorization: Bearer on POST/PATCH.
+> - Signed out: the create form and status buttons are replaced by a short
+>   message with a link/button to sign in (don't just disable them silently).
+>   A 401 mid-session signs out and announces "Your session has expired. Please
+>   sign in again." in the live region.
+> - Contrast and 44px targets for anything new; add to the contrast test and
+>   the axe test.
+>
+> Tests:
+> - backend: login success/failure/validation; writes 401 without token, with a
+>   bad signature, with an expired token (fixed clock); writes succeed with a
+>   valid token; reads stay public; config fails fast without JWT_SECRET in
+>   production; nothing sensitive in logs.
+> - frontend: client adds the header; store sign in/out and sessionStorage;
+>   sign-in form validation and errors; signed-out view; 401 signs out and
+>   announces.
+>
+> Docs: docs/api.md (auth endpoint, which routes need a token, 401 shape);
+> docs/deploy.md (new env vars: JWT_SECRET generated with
+> `openssl rand -base64 32`, AUTH_USERNAME, AUTH_PASSWORD — set in Render only);
+> README: replace the "no auth" limitation, add a "Demo login" line with a
+> placeholder "<demo username / password — filled in by Fahmi>", and note the
+> trade-offs (sessionStorage vs httpOnly cookie, no rate limiting on login,
+> single demo user). CLAUDE.md: record these decisions.
+>
+> Commits (small, conventional), AI log entry (prompt verbatim + the "Drafted
+> with Claude (chat) acting as reviewer; I reviewed it before sending." line,
+> "What I did with it" as a TODO). Run lint/test/build in both packages without
+> pipes. Start the servers with fake local credentials passed as env vars on the
+> command line (not written to any file) and give me the URL. Clean up only with
+> rm -f on literal paths. Do not push until I say "push".
+
+Drafted with Claude (chat) acting as reviewer; I reviewed it before sending.
+
+**Follow-up after the plan (verbatim):**
+
+> Approved. Answers: Short JWT_SECRET (< 32 chars) fails in every environment — yes. jose spike first as planned. If the jest transform doesn't work, switch to jsonwebtoken 9 without asking; tell me in the summary and in the AI log. Go ahead.
+
+**Output summary:** Claude Code added sign-in with one demo user from env:
+`POST /api/auth/login` returns an HS256 JWT (1 hour, signed with `jose`), and
+`POST`/`PATCH` on orders now need `Authorization: Bearer`, checked before
+validation, with 401s carrying `WWW-Authenticate: Bearer`. The frontend got a
+sign-in form, an app-bar signed-in state, a signed-out view in both panels,
+and sign-out with an announcement on any 401. Docs and the CLAUDE.md
+decisions were updated.
+
+Notes:
+- **jose was kept.** It is ESM-only; the spike showed Node 24 and TypeScript
+  load it, and Jest does once `node_modules/jose` is transformed with ts-jest,
+  so `jsonwebtoken` wasn't needed.
+- **Commit order changed from the plan:** the auth store came before the
+  bearer-token change, so every commit compiles.
+- **Checks:** 222 backend and 256 frontend tests, lint and build pass. Break
+  and confirm: removing auth from PATCH, the clock from token checks, or the
+  store's 401 handling each made tests fail. Curl against a local server with
+  made-up credentials (login 200/401, write 401 with the header, 201 with a
+  token, reads public), and `NODE_ENV=production` without `JWT_SECRET` exits 1.
+
+**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
