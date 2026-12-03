@@ -861,4 +861,4 @@ servers, tests (165 + 207), lint, build and the local production run. Then it
 wrote the README in four commits and left placeholders for #12 and "How this
 was built".
 
-**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
+**What I did with it:** I set the README structure and its rules: document only what exists, run every setup command before writing it down, and link to docs/ instead of repeating detail. I chose to keep the full prompts in docs/ai-log.md with a linked table in the README's AI Usage Log section. I reviewed the plan and corrected five points: #5 did have a break-and-confirm check; nvm is optional; the real reason for Node 24 is that it's the current LTS (Render using it is a bonus); the CI gate is described as "configured to require" because I haven't proven it with a failing PR yet; and a fresh screenshot was captured. Claude Code ran the setup from a fresh clone of main and all steps passed. I left the stakeholder paragraph and the "How this was built" section to write myself.
