@@ -145,12 +145,18 @@ onMounted(() => {
       Loading orders…
     </p>
 
-    <p
+    <div
       v-else-if="isEmpty"
-      class="message"
+      class="empty"
+      data-test="empty-state"
     >
-      No orders yet
-    </p>
+      <p class="empty__title">
+        No orders yet
+      </p>
+      <p class="message">
+        Create one with the New order form above.
+      </p>
+    </div>
 
     <div
       v-if="store.notice?.kind === 'error'"
@@ -302,6 +308,20 @@ onMounted(() => {
 
 .message {
   color: var(--color-text-muted);
+}
+
+.empty {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: center;
+  padding: var(--space-6) var(--space-4);
+  border: 1px dashed var(--color-border-control);
+  border-radius: var(--radius-control);
+  text-align: center;
+}
+
+.empty__title {
+  font-weight: 600;
 }
 
 .message--error {

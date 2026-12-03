@@ -55,7 +55,11 @@ describe('OrderList', () => {
 
     const w = await mountList();
 
-    expect(w.find('.message').text()).toBe('No orders yet');
+    const empty = w.get('[data-test="empty-state"]');
+    expect(empty.findAll('p').map((p) => p.text())).toEqual([
+      'No orders yet',
+      'Create one with the New order form above.',
+    ]);
     expect(liveRegion(w)).toBe('No orders yet');
     expect(w.find('table').exists()).toBe(false);
   });
