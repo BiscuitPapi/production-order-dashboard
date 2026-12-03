@@ -287,6 +287,8 @@ onMounted(() => {
 }
 
 .table-scroll {
+  /* Containing block for visually hidden text in the table, so it cannot widen the page. */
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--color-border);
@@ -354,5 +356,20 @@ td {
 .pagination__buttons {
   display: flex;
   gap: var(--space-2);
+}
+
+/* Narrow screens: range on its own line, buttons share the row. */
+@media (max-width: 479px) {
+  .pagination__range {
+    flex-basis: 100%;
+  }
+
+  .pagination__buttons {
+    flex: 1;
+  }
+
+  .pagination__buttons .btn {
+    flex: 1;
+  }
 }
 </style>

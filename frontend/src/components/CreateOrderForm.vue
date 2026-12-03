@@ -280,6 +280,41 @@ input[aria-invalid='true'] {
 }
 
 .create-order__submit {
-  justify-self: start;
+  width: 100%;
+}
+
+/* Two columns: name on its own row, quantity and date side by side. */
+@media (min-width: 640px) {
+  .create-order__form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .field--name {
+    grid-column: 1 / -1;
+  }
+
+  .create-order__submit {
+    width: auto;
+    justify-self: start;
+  }
+}
+
+/* One row: name, quantity, date, button aligned with the inputs. */
+@media (min-width: 1024px) {
+  .create-order__form {
+    grid-template-columns: minmax(0, 2fr) 9rem 12rem auto;
+    column-gap: var(--space-3);
+  }
+
+  .field--name {
+    grid-column: auto;
+  }
+
+  .create-order__submit {
+    align-self: start;
+
+    /* label line (1.5em at 16px) + the label gap */
+    margin-top: calc(1.5rem + var(--space-1));
+  }
 }
 </style>
