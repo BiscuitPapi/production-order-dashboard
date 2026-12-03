@@ -6,7 +6,7 @@ documentation over extra features. Target about 6 hours. Do not over-engineer.
 
 ## Stack
 - Frontend (/frontend): Vue 3, Vite, TypeScript, Pinia, Vitest
-- Backend (/backend): Node <VERSION>, Express, TypeScript, better-sqlite3, zod, Jest, supertest
+- Backend (/backend): Node 24 LTS, Express, TypeScript, better-sqlite3, zod, Jest, supertest
 - CI: GitHub Actions. Hosting: Render (single service).
 
 ## Architecture (backend)
@@ -48,10 +48,17 @@ Errors: { error: { message, details? } }. Status codes: 201, 400, 404, 409, 500.
 ## Project decisions
 (Add as we go: TypeScript pin, transition rules, formula weights, etc.)
 
+### Node version
+Node 24 LTS: a supported LTS release and Render's default per its docs
+(render.com/docs/node-version: 24.22.1 for services created from 2026-10-21).
+
 ### Order status transitions
-Statuses: Pending, In Progress, Completed. The service enforces:
-- Pending -> In Progress
-- In Progress -> Pending
-- In Progress -> Completed
+Statuses: Pending, In Progress, Completed.
+- Pending to In Progress
+- In Progress to Pending
+- In Progress to Completed
 - Completed is final.
-- Any other transition raises a typed domain error (API returns 409).
+- Anything else is rejected with 409 (the service raises a typed domain error).
+
+### Priority formula
+To be decided by the project owner. Do not choose weights without asking.
