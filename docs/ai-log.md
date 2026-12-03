@@ -887,3 +887,93 @@ prompt, and added this entry and a row in the README's AI Usage Log table.
 **What I did with it:** I wrote the stakeholder paragraph myself, using a
 sentence outline from Claude (chat) and its review comments on my draft. No AI
 wrote the text.
+
+## 2026-12-04: Final QA (#13)
+
+**Prompt (verbatim):**
+
+> Issue #13: Final QA. Plan mode first — show me the plan before doing anything.
+>
+> Branch: git checkout main && git pull, then chore/13-final-qa.
+>
+> 0. Demo video is skipped (optional in the brief). Edit issue #13 so that item
+>    reads "Demo video: skipped (optional in the brief); live URL and screenshots
+>    provided instead". Show me the gh issue edit command before running it.
+>    Instead, capture two more screenshots with headless Chrome on a scratch DB
+>    (seeded): the form showing validation errors, and the list sorted by
+>    priority at 1280px. Save them in docs/screenshots/ and add them to the README
+>    with descriptive alt text.
+>
+> 1. CI gate test (proves the ruleset works):
+>    - Create a throwaway branch test/ci-gate from main, change the health test so
+>      it fails, push it, and open a draft PR titled "DO NOT MERGE: CI gate test".
+>    - Wait for CI, then show me `gh pr checks` and `gh pr view --json
+>      mergeStateStatus,mergeable`. It should be blocked. Pause so I can take a
+>      screenshot of the blocked merge button.
+>    - After I say "done", close the PR with a comment, and delete the remote and
+>      local test/ci-gate branches (git push origin --delete, git branch -D on that
+>      exact name only).
+>    - Then update the README CI wording from "configured to require" to say the
+>      gate was tested on <date> with a deliberately failing PR (link the closed PR).
+> 2. Issue #1: confirm the ruleset requires backend and frontend (gh api), then
+>    close #1 with a comment stating only what was verified.
+> 3. Sweeps (report findings, don't fix without telling me):
+>    - grep -rn "TODO" README.md docs/ — list each; the only ones allowed are
+>      mine to fill in.
+>    - Secrets/personal data: search the repo and full git history for tokens
+>      (ghp_, github_pat_, "token", "secret") and for any email that isn't the
+>      GitHub noreply address; also `git log --all --format='%ae %ce' | sort -u`.
+>    - `gh repo view --json visibility` — confirm it is public.
+> 4. Time estimate: from git log, show the first and last commit time on main and
+>    for each merged branch, and the total span per day. Don't write a number
+>    into the README; give me the data.
+> 5. Leave placeholders in docs/accessibility.md for my VoiceOver results (I'll
+>    give you my notes) and in README "How this was built" (I'll give you text).
+>
+> AI log entry for #13 with this prompt verbatim plus the "Drafted with Claude
+> (chat) acting as reviewer; I reviewed it before sending." line; "What I did with
+> it" as a TODO. Clean up scratch files only with rm -f on literal paths. Commit as
+> docs/chore. Don't push until I say "push". PR uses "Closes #13" only once every
+> checklist item is done, including my manual ones.
+
+Drafted with Claude (chat) acting as reviewer; I reviewed it before sending.
+
+**Follow-up after the plan (verbatim):**
+
+> Approved, including your three additions (draft -> ready for the gate test,
+> comment-only on #1, fresh-clone rerun on current main). For the console sweep:
+> the server startup log, the seed log and the error handler's server-side
+> logging are intentional — report them as such; flag only anything else.
+> I'll correct the dates in "How this was built" myself once I see the time table.
+> Go ahead.
+> Also update README "How this was built" with the real timeline, from the git
+> data in step 4:
+> - Replace the dates with the actual first and last commit dates of this repo
+>   (local time, +0800).
+
+**Follow-up after the CI gate pause (verbatim):**
+
+> Yes to both: run the #13 issue edit and post the #1 comment as written.
+> Screenshot taken — done. Close #27 and delete test/ci-gate as planned, then
+> update the README CI wording and write the #13 AI log entry. Keep the
+> "More screenshots" fold.
+
+**Output summary:** Claude Code tested the CI gate with a deliberately failing
+draft PR (#27). Once it was out of draft, with `backend` failing, GitHub
+reported `mergeStateStatus: BLOCKED`. The PR was then closed unmerged, the
+`test/ci-gate` branch was deleted, and the README now says the gate was
+tested.
+
+It also:
+- reworded the demo video item on #13, and commented on #1 with the verified
+  ruleset settings
+- added two screenshots: form validation, and the list sorted by priority
+- corrected the dates in "How this was built"
+- added a VoiceOver placeholder
+- reran the fresh clone on `main`: tests, lint and build pass
+- checked the live app with read-only GETs
+- reported the sweeps: TODOs, open `[CHECK]` markers, `console` calls, a
+  secrets and email search with no matches printed, visibility `PUBLIC`, and
+  commit-time data for each branch and day
+
+**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._

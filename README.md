@@ -307,6 +307,7 @@ of its scripts were run.
 | 2026-12-04 | #9 | Priority score: formula, API sort, badge | [Priority](docs/ai-log.md#2026-12-04-priority-score-9) |
 | 2026-12-04 | #10, #11 | This README | [README](docs/ai-log.md#2026-12-04-readme-10-11) |
 | 2026-12-04 | #12 | Stakeholder paragraph (written by me) | [Stakeholder summary](docs/ai-log.md#2026-12-04-stakeholder-summary-12) |
+| 2026-12-04 | #13 | Final QA: CI gate test, sweeps, screenshots | [Final QA](docs/ai-log.md#2026-12-04-final-qa-13) |
 
 The verbatim prompts, the output summaries, and my "What I did with it" notes are
 in [docs/ai-log.md](docs/ai-log.md).
