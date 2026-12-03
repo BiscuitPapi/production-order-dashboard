@@ -1,7 +1,8 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NETWORK_ERROR_MESSAGE } from '../api/orders';
-import { jsonResponse, makeOrders, makePage } from '../test/fixtures';
+import { ApiError } from '../api/orders';
+import { jsonResponse, makeOrder, makeOrders, makePage } from '../test/fixtures';
 import { PAGE_SIZE, useOrdersStore } from './orders';
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -154,5 +155,138 @@ describe('orders store', () => {
 
     expect(store.currentPage).toBe(2);
     expect(store.orders[0]?.id).toBe(21);
+  });
+});
+
+describe('orders store: createOrder', () => {
+  const input = { productName: 'Gear housing', quantity: 12, dueDate: '2026-12-31' };
+
+  it('creates the order, refetches the current page in the background and returns it', async () => {
+    const store = useOrdersStore();
+    fetchMock.mockResolvedValueOnce(jsonResponse(makePage(makeOrders(20, 21), 46, 20)));
+    await store.fetchOrders(2);
+
+    const created = makeOrder({ id: 47, ...input });
+    const refetch = deferredResponse();
+    fetchMock.mockResolvedValueOnce(jsonResponse(created, 201)).mockReturnValueOnce(refetch.promise);
+
+    const done = store.createOrder(input);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(store.loadState).toBe('success');
+
+    refetch.resolve(jsonResponse(makePage(makeOrders(20, 21), 47, 20)));
+    const result = await done;
+
+    expect(result).toEqual(created);
+    expect(fetchMock.mock.calls[1]?.[1]?.method).toBe('POST');
+    expect(requestedUrl(2)).toBe('/api/orders?limit=20&offset=20');
+    expect(store.meta?.total).toBe(47);
+  });
+
+  it('rethrows the ApiError with its field problems and does not refetch', async () => {
+    const details = [{ path: 'quantity', message: 'quantity must be greater than 0' }];
+    fetchMock.mockResolvedValue(
+      jsonResponse({ error: { message: 'Validation failed', details } }, 400),
+    );
+    const store = useOrdersStore();
+
+    const error: unknown = await store.createOrder({ ...input, quantity: 0 }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).details).toEqual(details);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('orders store: changeStatus', () => {
+  async function storeWithRows() {
+    const store = useOrdersStore();
+    const rows = [
+      makeOrder({ id: 4, status: 'Pending' }),
+      makeOrder({ id: 5, status: 'In Progress' }),
+    ];
+    fetchMock.mockResolvedValueOnce(jsonResponse(makePage(rows, 2)));
+    await store.fetchOrders(1);
+    return store;
+  }
+
+  it('replaces the row in place and sets a success notice', async () => {
+    const store = await storeWithRows();
+    const updated = makeOrder({ id: 4, status: 'In Progress', updatedAt: '2026-12-02T10:00:00.000Z' });
+    fetchMock.mockResolvedValueOnce(jsonResponse(updated));
+
+    await store.changeStatus(4, 'In Progress');
+
+    expect(store.orders.map((o) => [o.id, o.status])).toEqual([
+      [4, 'In Progress'],
+      [5, 'In Progress'],
+    ]);
+    expect(store.orders[0]).toEqual(updated);
+    expect(store.notice).toEqual({ kind: 'success', text: 'Order 4 is now In Progress' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('tracks the saving id while the request is in flight', async () => {
+    const store = await storeWithRows();
+    const pending = deferredResponse();
+    fetchMock.mockReturnValueOnce(pending.promise);
+
+    const done = store.changeStatus(4, 'In Progress');
+    expect(store.isSaving(4)).toBe(true);
+    expect(store.isSaving(5)).toBe(false);
+
+    pending.resolve(jsonResponse(makeOrder({ id: 4, status: 'In Progress' })));
+    await done;
+
+    expect(store.isSaving(4)).toBe(false);
+    expect(store.savingIds.size).toBe(0);
+  });
+
+  it('on 409 sets an error notice and refetches the current page', async () => {
+    const store = await storeWithRows();
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({ error: { message: 'Cannot change status from Completed to In Progress' } }, 409),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(makePage([makeOrder({ id: 4, status: 'Completed' }), makeOrder({ id: 5 })], 2)),
+      );
+
+    await store.changeStatus(4, 'In Progress');
+
+    expect(store.notice).toEqual({
+      kind: 'error',
+      text: 'Order 4 was not changed: Cannot change status from Completed to In Progress. The list has been refreshed.',
+    });
+    expect(requestedUrl(2)).toBe('/api/orders?limit=20&offset=0');
+    expect(store.orders[0]?.status).toBe('Completed');
+    expect(store.loadState).toBe('success');
+    expect(store.isSaving(4)).toBe(false);
+  });
+
+  it('on other errors sets an error notice and keeps the row unchanged', async () => {
+    const store = await storeWithRows();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: { message: 'Internal server error' } }, 500));
+
+    await store.changeStatus(4, 'In Progress');
+
+    expect(store.notice).toEqual({
+      kind: 'error',
+      text: 'Order 4 was not changed: Internal server error',
+    });
+    expect(store.orders[0]?.status).toBe('Pending');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears the notice when the user loads another page', async () => {
+    const store = await storeWithRows();
+    fetchMock.mockResolvedValueOnce(jsonResponse(makeOrder({ id: 4, status: 'In Progress' })));
+    await store.changeStatus(4, 'In Progress');
+    expect(store.notice).not.toBeNull();
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(makePage([], 2, 20)));
+    await store.fetchOrders(2);
+
+    expect(store.notice).toBeNull();
   });
 });

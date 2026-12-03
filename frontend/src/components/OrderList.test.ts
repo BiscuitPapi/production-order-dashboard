@@ -1,6 +1,7 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OrderStatus } from '../types/order';
 import { jsonResponse, makeOrder, makeOrders, makePage } from '../test/fixtures';
 import OrderList from './OrderList.vue';
 
@@ -93,10 +94,11 @@ describe('OrderList', () => {
       'Quantity',
       'Status',
       'Due Date',
+      'Actions',
     ]);
 
     const cells = w.findAll('tbody tr')[0]?.findAll('td').map((td) => td.text());
-    expect(cells).toEqual(['7', 'Gear housing', '12', 'In Progress', '31 Dec 2026']);
+    expect(cells?.slice(0, 5)).toEqual(['7', 'Gear housing', '12', 'In Progress', '31 Dec 2026']);
     expect(w.findAll('tbody tr')[1]?.text()).toContain('Completed');
 
     const time = w.get('tbody time');
@@ -178,5 +180,163 @@ describe('OrderList', () => {
     expect(w.get('[role="alert"]').text()).toContain('Internal server error');
     expect(w.findAll('tbody tr')).toHaveLength(20);
     expect(w.get('[data-test="range"]').text()).toBe('Showing 1–20 of 46');
+  });
+});
+
+describe('OrderList status buttons', () => {
+  const pending = makeOrder({ id: 4, productName: 'Conveyor drive shaft', status: 'Pending' });
+  const inProgress = makeOrder({ id: 5, productName: 'Hydraulic pump housing', status: 'In Progress' });
+  const completed = makeOrder({ id: 6, productName: 'Valve body', status: 'Completed' });
+  const rows = [pending, inProgress, completed];
+
+  async function mountWithRows(): Promise<VueWrapper> {
+    fetchMock.mockResolvedValueOnce(jsonResponse(makePage(rows, 3)));
+    wrapper = mount(OrderList, { attachTo: document.body });
+    await flushPromises();
+    return wrapper;
+  }
+
+  const row = (w: VueWrapper, id: number) => w.get(`tr[data-order-id="${id}"]`);
+  const statusCell = (w: VueWrapper, id: number) => row(w, id).get('[data-test="status-cell"]');
+  const rowButtons = (w: VueWrapper, id: number) =>
+    row(w, id)
+      .findAll('button')
+      .map((b) => [b.text(), b.attributes('aria-label')]);
+
+  /** The element that Tab moves to from `from`, in DOM order (jsdom has no Tab navigation). */
+  function nextTabStop(from: Element): Element | undefined {
+    const tabbable = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+    return tabbable.find(
+      (el) => (from.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+    );
+  }
+
+  function patchCall(call: number) {
+    const [url, init] = fetchMock.mock.calls[call] ?? [];
+    return { url, method: init?.method, body: JSON.parse(String(init?.body)) as unknown };
+  }
+
+  it('offers only the allowed moves, with names that include the order', async () => {
+    const w = await mountWithRows();
+
+    expect(rowButtons(w, 4)).toEqual([['Start', 'Start order 4: Conveyor drive shaft']]);
+    expect(rowButtons(w, 5)).toEqual([
+      ['Complete', 'Complete order 5: Hydraulic pump housing'],
+      ['Back to Pending', 'Back to Pending order 5: Hydraulic pump housing'],
+    ]);
+  });
+
+  it('shows no buttons for Completed orders, with a visually hidden "No actions"', async () => {
+    const w = await mountWithRows();
+
+    expect(row(w, 6).findAll('button')).toHaveLength(0);
+    const actionsCell = row(w, 6).findAll('td')[5];
+    expect(actionsCell?.get('[aria-hidden="true"]').text()).toBe('—');
+    expect(actionsCell?.get('.visually-hidden').text()).toBe('No actions');
+  });
+
+  it('sends the PATCH, updates the row, announces it and focuses the status cell', async () => {
+    const w = await mountWithRows();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ...pending, status: 'In Progress' }));
+
+    await row(w, 4).get('button').trigger('click');
+    await flushPromises();
+
+    expect(patchCall(1)).toEqual({ url: '/api/orders/4', method: 'PATCH', body: { status: 'In Progress' } });
+    expect(statusCell(w, 4).text()).toBe('In Progress');
+    expect(w.get('[data-test="live-region"]').text()).toBe('Order 4 is now In Progress');
+    expect(document.activeElement).toBe(statusCell(w, 4).element);
+    expect(statusCell(w, 4).attributes('tabindex')).toBe('-1');
+  });
+
+  it('after Start, Tab from the status cell reaches the row\'s first button', async () => {
+    const w = await mountWithRows();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ...pending, status: 'In Progress' }));
+
+    await row(w, 4).get('button').trigger('click');
+    await flushPromises();
+
+    expect(document.activeElement).toBe(statusCell(w, 4).element);
+    expect(nextTabStop(statusCell(w, 4).element)).toBe(row(w, 4).get('button').element);
+    expect(row(w, 4).get('button').text()).toBe('Complete');
+  });
+
+  it.each<[string, OrderStatus]>([
+    ['Complete', 'Completed'],
+    ['Back to Pending', 'Pending'],
+  ])('after %s, focus goes to the status cell', async (label, target) => {
+    const w = await mountWithRows();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ...inProgress, status: target }));
+
+    const button = row(w, 5).findAll('button').find((b) => b.text() === label);
+    await button?.trigger('click');
+    await flushPromises();
+
+    expect(patchCall(1).body).toEqual({ status: target });
+    expect(document.activeElement).toBe(statusCell(w, 5).element);
+    expect(w.get('[data-test="live-region"]').text()).toBe(`Order 5 is now ${target}`);
+  });
+
+  it('removes the buttons after Complete', async () => {
+    const w = await mountWithRows();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ...inProgress, status: 'Completed' }));
+
+    await row(w, 5).get('button').trigger('click');
+    await flushPromises();
+
+    expect(row(w, 5).findAll('button')).toHaveLength(0);
+  });
+
+  it("disables only that row's buttons while it is saving", async () => {
+    const w = await mountWithRows();
+    let resolvePatch: (response: Response) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((resolve) => (resolvePatch = resolve)));
+
+    await row(w, 5).get('button').trigger('click');
+
+    expect(row(w, 5).findAll('button').every((b) => b.attributes('disabled') !== undefined)).toBe(true);
+    expect(row(w, 4).get('button').attributes('disabled')).toBeUndefined();
+
+    resolvePatch(jsonResponse({ ...inProgress, status: 'Completed' }));
+    await flushPromises();
+  });
+
+  it('on 409 shows a readable alert, refreshes the page and focuses the status cell', async () => {
+    const w = await mountWithRows();
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({ error: { message: 'Cannot change status from Completed to In Progress' } }, 409),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(makePage([{ ...pending, status: 'Completed' }, inProgress, completed], 3)),
+      );
+
+    await row(w, 4).get('button').trigger('click');
+    await flushPromises();
+
+    expect(w.get('[role="alert"]').text()).toBe(
+      'Order 4 was not changed: Cannot change status from Completed to In Progress. The list has been refreshed.',
+    );
+    expect(String(fetchMock.mock.calls[2]?.[0])).toBe('/api/orders?limit=20&offset=0');
+    expect(statusCell(w, 4).text()).toBe('Completed');
+    expect(row(w, 4).findAll('button')).toHaveLength(0);
+    expect(document.activeElement).toBe(statusCell(w, 4).element);
+  });
+
+  it('on 409, focuses the table container if the row is no longer on the page', async () => {
+    const w = await mountWithRows();
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ error: { message: 'Cannot change status' } }, 409))
+      .mockResolvedValueOnce(jsonResponse(makePage([inProgress, completed], 2)));
+
+    await row(w, 4).get('button').trigger('click');
+    await flushPromises();
+
+    expect(w.find('tr[data-order-id="4"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(w.get('.table-scroll').element);
   });
 });

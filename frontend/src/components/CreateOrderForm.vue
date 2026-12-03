@@ -1,0 +1,285 @@
+<script setup lang="ts">
+import { nextTick, ref } from 'vue';
+import { ApiError, isFieldProblems } from '../api/orders';
+import {
+  NEW_ORDER_FIELDS,
+  isNewOrderField,
+  validateNewOrder,
+  type FieldErrors,
+  type NewOrderField,
+} from '../domain/new-order';
+import { useOrdersStore } from '../stores/orders';
+import { localToday } from '../utils/date';
+
+const store = useOrdersStore();
+
+const productName = ref('');
+const quantity = ref<string | number>('');
+const dueDate = ref('');
+
+const errors = ref<FieldErrors>({});
+const formError = ref('');
+const successMessage = ref('');
+const submitting = ref(false);
+const today = ref(localToday());
+
+const productNameInput = ref<HTMLInputElement | null>(null);
+const quantityInput = ref<HTMLInputElement | null>(null);
+const dueDateInput = ref<HTMLInputElement | null>(null);
+
+const inputs: Record<NewOrderField, typeof productNameInput> = {
+  productName: productNameInput,
+  quantity: quantityInput,
+  dueDate: dueDateInput,
+};
+
+function errorId(field: NewOrderField): string {
+  return `new-order-${field}-error`;
+}
+
+/** Attributes that link a field to its error text while it has one. */
+function errorAttrs(field: NewOrderField) {
+  return errors.value[field] === undefined
+    ? {}
+    : { 'aria-invalid': 'true' as const, 'aria-describedby': errorId(field) };
+}
+
+async function focusFirstInvalidField(): Promise<void> {
+  const first = NEW_ORDER_FIELDS.find((field) => errors.value[field] !== undefined);
+  if (first === undefined) {
+    return;
+  }
+  await nextTick();
+  inputs[first].value?.focus();
+}
+
+function showServerError(error: unknown): void {
+  if (error instanceof ApiError && error.status === 400 && isFieldProblems(error.details)) {
+    const fieldErrors: FieldErrors = {};
+    const unmapped: string[] = [];
+    for (const problem of error.details) {
+      if (isNewOrderField(problem.path)) {
+        fieldErrors[problem.path] ??= problem.message;
+      } else {
+        unmapped.push(problem.message);
+      }
+    }
+    errors.value = fieldErrors;
+    if (unmapped.length > 0) {
+      formError.value = unmapped.join(' ');
+    } else if (Object.keys(fieldErrors).length === 0) {
+      formError.value = error.message;
+    }
+    return;
+  }
+  formError.value =
+    error instanceof ApiError ? error.message : 'Something went wrong. Please try again.';
+}
+
+async function onSubmit(): Promise<void> {
+  if (submitting.value) {
+    return;
+  }
+  formError.value = '';
+  successMessage.value = '';
+  today.value = localToday();
+
+  const result = validateNewOrder(
+    { productName: productName.value, quantity: quantity.value, dueDate: dueDate.value },
+    today.value,
+  );
+  if (!result.ok) {
+    errors.value = result.errors;
+    await focusFirstInvalidField();
+    return;
+  }
+
+  errors.value = {};
+  submitting.value = true;
+  try {
+    const created = await store.createOrder(result.input);
+    productName.value = '';
+    quantity.value = '';
+    dueDate.value = '';
+    successMessage.value = `Order ${created.id} created`;
+    await nextTick();
+    productNameInput.value?.focus();
+  } catch (error) {
+    showServerError(error);
+    await focusFirstInvalidField();
+  } finally {
+    submitting.value = false;
+  }
+}
+</script>
+
+<template>
+  <section
+    class="create-order"
+    aria-labelledby="new-order-heading"
+  >
+    <h2 id="new-order-heading">
+      New order
+    </h2>
+
+    <p
+      role="status"
+      class="visually-hidden"
+      data-test="form-live-region"
+    >
+      {{ successMessage }}
+    </p>
+
+    <form
+      novalidate
+      @submit.prevent="onSubmit"
+    >
+      <div
+        v-if="formError"
+        role="alert"
+        class="form-error"
+      >
+        {{ formError }}
+      </div>
+
+      <div class="field">
+        <label for="new-order-productName">Product Name</label>
+        <input
+          id="new-order-productName"
+          ref="productNameInput"
+          v-model="productName"
+          type="text"
+          name="productName"
+          autocomplete="off"
+          v-bind="errorAttrs('productName')"
+        >
+        <p
+          v-if="errors.productName"
+          :id="errorId('productName')"
+          class="field-error"
+        >
+          {{ errors.productName }}
+        </p>
+      </div>
+
+      <div class="field">
+        <label for="new-order-quantity">Quantity</label>
+        <input
+          id="new-order-quantity"
+          ref="quantityInput"
+          v-model="quantity"
+          type="number"
+          name="quantity"
+          min="1"
+          step="1"
+          inputmode="numeric"
+          v-bind="errorAttrs('quantity')"
+        >
+        <p
+          v-if="errors.quantity"
+          :id="errorId('quantity')"
+          class="field-error"
+        >
+          {{ errors.quantity }}
+        </p>
+      </div>
+
+      <div class="field">
+        <label for="new-order-dueDate">Due Date</label>
+        <input
+          id="new-order-dueDate"
+          ref="dueDateInput"
+          v-model="dueDate"
+          type="date"
+          name="dueDate"
+          :min="today"
+          v-bind="errorAttrs('dueDate')"
+        >
+        <p
+          v-if="errors.dueDate"
+          :id="errorId('dueDate')"
+          class="field-error"
+        >
+          {{ errors.dueDate }}
+        </p>
+      </div>
+
+      <button
+        type="submit"
+        :disabled="submitting"
+      >
+        {{ submitting ? 'Creating…' : 'Create order' }}
+      </button>
+    </form>
+  </section>
+</template>
+
+<style scoped>
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 28rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+label {
+  font-weight: 600;
+}
+
+input {
+  padding: 0.375rem 0.5rem;
+  font: inherit;
+  border: 1px solid #6e7781;
+  border-radius: 4px;
+}
+
+input[aria-invalid='true'] {
+  border: 2px solid #a4161a;
+}
+
+.field-error {
+  margin: 0;
+  color: #7a0e12;
+}
+
+.form-error {
+  padding: 0.75rem 1rem;
+  border: 1px solid #a4161a;
+  border-radius: 4px;
+  color: #7a0e12;
+  background: #fdecec;
+}
+
+button {
+  justify-self: start;
+  padding: 0.375rem 0.875rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 3px solid #0b57d0;
+  outline-offset: 2px;
+}
+</style>

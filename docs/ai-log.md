@@ -299,3 +299,106 @@ Drafted with Claude (chat) acting as reviewer; I reviewed it before sending.
 **Output summary:** Claude found Pinia 4.1.0 was already installed in #2, with its peer dependencies met (Vue 3.5.46, TypeScript 6.0.3), so this issue adds no dependencies; it moved the store commit after the API client, which it depends on. It added order types, an API client with one ApiError, a Pinia store (load state, pages of 20, stale-response guard), a timezone-safe due date formatter, and OrderList/StatusBadge with a captioned table, live region, retrying alert and Previous/Next paging, all wired into App with a Vite /api proxy. Lint, 43 tests and build pass; a deliberately broken test made `npm test` exit 1, and the app ran against a seeded scratch backend with 46 orders.
 
 **What I did with it:** **What I did with it:** I scoped the issue to the order list only and included simple Previous/Next paging so the list holds up with many orders. I reviewed the plan and accepted two changes from it: the commit order (the store depends on the API client, and Pinia was already installed from #2) and renaming the store field to loadState so it isn't confused with an order's status. I checked the result in the browser myself: paging across 3 pages, keyboard-only navigation with visible focus, the table scrolling at 320px wide, and the error state with "Try again" after stopping the backend. I left the focus drop on the disabled Next button for the accessibility pass in #8.[CHECK: When the backend was down, the error said "unexpected response (HTTP 500)" because the Vite proxy answers; I accepted / changed that.]
+
+## 2026-12-04: Create form and status update (#6)
+
+**Prompt (verbatim):**
+
+> Issue #6: Create form and status update. Plan mode first — show me the plan
+> before writing code.
+>
+> Context: read CLAUDE.md, docs/api.md and the existing frontend (types, API
+> client, orders store, OrderList, StatusBadge, tests) before planning. Build on
+> the existing request helper and store; do not restructure them. No backend
+> changes. No new dependencies.
+>
+> Branch: git checkout main && git pull, then feat/6-create-and-status.
+>
+> 1. API client: createOrder({ productName, quantity, dueDate }) -> Order (POST),
+>    updateOrderStatus(id, status) -> Order (PATCH). Reuse request<T>; 400 details
+>    ([{ path, message }]) stay available on ApiError.
+>
+> 2. Transition rules on the frontend (src/domain/transitions.ts or similar):
+>    Pending -> In Progress; In Progress -> Pending; In Progress -> Completed;
+>    Completed is final. Comment that this mirrors the backend rules in CLAUDE.md;
+>    the server stays the source of truth (409).
+>
+> 3. Store actions:
+>    - createOrder(input): on success refetch the current page and return the
+>      created order; on error rethrow ApiError so the form can map field errors.
+>    - changeStatus(id, status): track which order ids are saving; on success
+>      replace that row in place; on 409 set a message and refetch the current
+>      page; on other errors set a message and keep the row unchanged.
+>
+> 4. CreateOrderForm.vue (above the list, with its own heading "New order"):
+>    - Visible <label>s for Product Name, Quantity, Due Date.
+>    - Quantity: type="number", min="1", step="1", inputmode="numeric".
+>    - Due Date: type="date" with min = the LOCAL today built from
+>      getFullYear/getMonth/getDate (not toISOString). Put that helper in
+>      src/utils/date.ts with tests.
+>    - Client validation mirrors the server: name trimmed 1–100 chars; quantity a
+>      positive whole number; due date a real date, not before today. Validate on
+>      submit (not on every keystroke).
+>    - Field errors: text under each field linked with aria-describedby, and
+>      aria-invalid="true" on the field. On a failed submit, move focus to the
+>      first invalid field.
+>    - Server 400: map details[].path to the matching field; anything unmapped
+>      goes in a form-level error with role="alert".
+>    - While submitting: the submit button is disabled and says "Creating…";
+>      no double submits. On success: clear the form, return focus to Product
+>      Name, and announce "Order <id> created" in a polite live region.
+>
+> 5. Status buttons in OrderList: an "Actions" column (<th scope="col">).
+>    - Show only valid moves. Labels: "Start", "Complete", "Back to Pending".
+>    - Each button's accessible name includes the order, e.g. aria-label
+>      "Start order 4: Conveyor drive shaft".
+>    - Completed orders: no buttons (show "—" with visually hidden "No actions").
+>    - While that row is saving, its buttons are disabled.
+>    - Announce results in the existing polite live region, e.g.
+>      "Order 4 is now In Progress". Errors use role="alert".
+>    - After a click, keep keyboard focus sensible: if the clicked button no
+>      longer exists (e.g. after Complete), move focus to that row's status cell
+>      or another stable element. Tell me what you chose.
+>
+> 6. Tests (Vitest, fetch mocked):
+>    - local-today helper (including near midnight with a fixed fake time)
+>    - API client: create success, create 400 with details, patch success, 409
+>    - store: create refetches; changeStatus replaces the row; 409 refetches and
+>      sets a message; saving ids tracked
+>    - form: client errors for each field, aria-invalid + aria-describedby, focus
+>      moves to first invalid field, server 400 mapped to fields, unmapped error
+>      shown as alert, success clears form and announces, no double submit
+>    - list: correct buttons per status, accessible names, Completed has none,
+>      click sends the right PATCH and announces, 409 shows a message
+>
+> Commits (small, conventional): API client functions; transitions + store
+> actions; date helper; create form; status buttons; App wiring; AI log entry (my
+> prompt verbatim with the line "Drafted with Claude (chat) acting as reviewer;
+> I reviewed it before sending.", short summary, "What I did with it" left as a
+> TODO for me).
+>
+> After building: in frontend run npm run lint, npm test, npm run build without
+> pipes. Start the backend on a scratch DB (/tmp/orders-ui-check.db, seeded) and
+> the frontend dev server, and give me the URL to check myself. Clean up only with
+> rm -f on literal file paths. Do not push until I say "push".
+
+Drafted with Claude (chat) acting as reviewer; I reviewed it before sending.
+
+**Follow-up after the plan (verbatim):**
+
+> Approved with one change: after any status click, move focus to that row's
+> status cell (tabindex="-1"), not to the next action button. Completed is final,
+> and focusing "Complete" right after "Start" makes an accidental double Enter
+> irreversible. Tab from the status cell should reach the row's first button —
+> add a test for that order. Keep the fallback to the table container when the row
+> is gone after a 409. Update the focus tests accordingly.
+>
+> Also: for the timezone tests, temporarily swap localToday to use toISOString,
+> confirm at least one test fails, then revert (not committed) — same as the
+> failing-test check in #5.
+>
+> Everything else as planned. Go ahead.
+
+**Output summary:** Claude added createOrder/updateOrderStatus to the API client, frontend transition rules, and store actions (background refetch after a create or 409, saving ids, a success/error notice). It also added localToday and isCalendarDate helpers, a create form (submit-time validation mirroring the server, linked field errors, focus on the first invalid field, server 400 mapping, no double submits, a polite announcement) and an Actions column whose clicks move focus to the row's status cell, as the owner decided. Lint, 126 tests and build pass; switching localToday to toISOString made 4 timezone tests fail (exit 1) before it was reverted.
+
+**What I did with it:** I set the design before building: an Actions column that offers only valid status moves, reloading the current page after a create (the list is sorted by due date, so the new order may land on another page), updating the row in place after a status change, and reloading after a 409. I reviewed the plan and changed one decision: Claude Code proposed moving focus to "Complete" after "Start", but Completed is final, so a quick double Enter could complete an order by accident. I had focus move to the row's status cell instead, with one Tab reaching the next button. I also asked for proof that the timezone tests catch a toISOString bug by breaking the helper temporarily. [CHECK: I tested it in the browser: empty and invalid form submits, creating an order, keyboard-only status changes, and a button read by VoiceOver.]

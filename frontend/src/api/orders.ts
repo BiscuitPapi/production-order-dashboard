@@ -1,4 +1,4 @@
-import type { OrderPage, OrderStatus } from '../types/order';
+import type { Order, OrderPage, OrderStatus } from '../types/order';
 
 export const NETWORK_ERROR_MESSAGE =
   "Can't reach the server. Check your connection and try again.";
@@ -14,6 +14,28 @@ export class ApiError extends Error {
     this.status = status;
     this.details = details;
   }
+}
+
+/** One entry of a 400 response's details, e.g. { path: 'quantity', message: '…' }. */
+export interface FieldProblem {
+  path: string;
+  message: string;
+}
+
+/** True if ApiError details are the API's list of field problems. */
+export function isFieldProblems(details: unknown): details is FieldProblem[] {
+  return (
+    Array.isArray(details) &&
+    details.every(
+      (item: unknown) =>
+        typeof item === 'object' &&
+        item !== null &&
+        'path' in item &&
+        typeof item.path === 'string' &&
+        'message' in item &&
+        typeof item.message === 'string',
+    )
+  );
 }
 
 interface ErrorBody {
@@ -83,4 +105,29 @@ export function listOrders({ limit, offset, status }: ListOrdersParams): Promise
     query.set('status', status);
   }
   return request<OrderPage>(`/api/orders?${query.toString()}`);
+}
+
+export interface NewOrderInput {
+  productName: string;
+  quantity: number;
+  /** YYYY-MM-DD. */
+  dueDate: string;
+}
+
+/** POST /api/orders. A 400 ApiError carries field problems in `details`. */
+export function createOrder(input: NewOrderInput): Promise<Order> {
+  return request<Order>('/api/orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+/** PATCH /api/orders/:id. A 409 ApiError means the transition is not allowed. */
+export function updateOrderStatus(id: number, status: OrderStatus): Promise<Order> {
+  return request<Order>(`/api/orders/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+  });
 }

@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import CreateOrderForm from './components/CreateOrderForm.vue';
 import OrderList from './components/OrderList.vue';
 </script>
 
 <template>
   <main>
     <h1>Production Order Dashboard</h1>
+    <CreateOrderForm />
     <OrderList />
   </main>
 </template>
