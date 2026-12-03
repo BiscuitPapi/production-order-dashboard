@@ -9,7 +9,7 @@ afterEach(() => {
 });
 
 describe('App', () => {
-  it('renders the heading and loads the order list', async () => {
+  it('renders the heading, the create form above the list, and loads the list', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       jsonResponse(makePage(makeOrders(2), 2)),
     );
@@ -19,6 +19,8 @@ describe('App', () => {
     await flushPromises();
 
     expect(wrapper.find('main h1').text()).toBe('Production Order Dashboard');
+    expect(wrapper.findAll('main h2').map((h) => h.text())).toEqual(['New order', 'Orders']);
+    expect(wrapper.find('main form').exists()).toBe(true);
     expect(wrapper.find('main table').exists()).toBe(true);
     expect(fetchMock).toHaveBeenCalledWith('/api/orders?limit=20&offset=0', expect.anything());
     wrapper.unmount();
