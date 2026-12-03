@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { jsonResponse, makeOrders, makePage } from '../test/fixtures';
-import { ApiError, NETWORK_ERROR_MESSAGE, listOrders } from './orders';
+import { jsonResponse, makeOrder, makeOrders, makePage } from '../test/fixtures';
+import {
+  ApiError,
+  NETWORK_ERROR_MESSAGE,
+  createOrder,
+  isFieldProblems,
+  listOrders,
+  updateOrderStatus,
+} from './orders';
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -91,5 +98,94 @@ describe('listOrders', () => {
 
     expect(error.status).toBe(502);
     expect(error.message).toBe('The server sent an unexpected response (HTTP 502).');
+  });
+});
+
+function requestInit(call = 0): RequestInit {
+  const init = fetchMock.mock.calls[call]?.[1];
+  if (init === undefined) {
+    throw new Error('fetch was called without options');
+  }
+  return init;
+}
+
+describe('createOrder', () => {
+  const input = { productName: 'Gear housing', quantity: 12, dueDate: '2026-12-31' };
+
+  it('POSTs the order as JSON and returns the created order', async () => {
+    const created = makeOrder({ id: 47, ...input });
+    fetchMock.mockResolvedValue(jsonResponse(created, 201));
+
+    const result = await createOrder(input);
+
+    expect(result).toEqual(created);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/orders');
+    const init = requestInit();
+    expect(init.method).toBe('POST');
+    expect(init.headers).toMatchObject({ 'Content-Type': 'application/json' });
+    expect(JSON.parse(String(init.body))).toEqual(input);
+  });
+
+  it('keeps 400 field problems on the ApiError', async () => {
+    const details = [
+      { path: 'quantity', message: 'quantity must be greater than 0' },
+      { path: 'dueDate', message: 'dueDate must not be before today (UTC)' },
+    ];
+    fetchMock.mockResolvedValue(
+      jsonResponse({ error: { message: 'Validation failed', details } }, 400),
+    );
+
+    const error = await catchError(createOrder({ ...input, quantity: 0 }));
+
+    expect(error.status).toBe(400);
+    expect(error.details).toEqual(details);
+    expect(isFieldProblems(error.details)).toBe(true);
+  });
+});
+
+describe('updateOrderStatus', () => {
+  it('PATCHes only the status and returns the updated order', async () => {
+    const updated = makeOrder({ id: 4, status: 'In Progress' });
+    fetchMock.mockResolvedValue(jsonResponse(updated));
+
+    const result = await updateOrderStatus(4, 'In Progress');
+
+    expect(result).toEqual(updated);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/orders/4');
+    expect(requestInit().method).toBe('PATCH');
+    expect(JSON.parse(String(requestInit().body))).toEqual({ status: 'In Progress' });
+  });
+
+  it('turns a 409 into an ApiError with the server message and from/to details', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        {
+          error: {
+            message: 'Cannot change status from Completed to Pending',
+            details: { from: 'Completed', to: 'Pending' },
+          },
+        },
+        409,
+      ),
+    );
+
+    const error = await catchError(updateOrderStatus(4, 'Pending'));
+
+    expect(error.status).toBe(409);
+    expect(error.message).toBe('Cannot change status from Completed to Pending');
+    expect(error.details).toEqual({ from: 'Completed', to: 'Pending' });
+    expect(isFieldProblems(error.details)).toBe(false);
+  });
+});
+
+describe('isFieldProblems', () => {
+  it.each([
+    [[{ path: 'a', message: 'b' }], true],
+    [[], true],
+    [[{ path: 'a' }], false],
+    [{ path: 'a', message: 'b' }, false],
+    [undefined, false],
+  ])('%j -> %s', (details, expected) => {
+    expect(isFieldProblems(details)).toBe(expected);
   });
 });
