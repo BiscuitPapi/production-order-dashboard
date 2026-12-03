@@ -104,6 +104,68 @@ Open http://localhost:3000. Afterwards, delete the scratch database:
 All of these steps were run on a fresh clone of `main` on 2026-12-04 with Node
 24.5.0.
 
+## Technical choices
+
+| Choice | Why |
+|---|---|
+| **Vue 3 + Pinia + TypeScript** | Small, readable components. One store owns the list state, so components never call `fetch`. Strict types catch shape mistakes early. |
+| **Express 5** | A minimal, well-known HTTP layer. Version 5 forwards errors from async handlers to the error handler without wrappers. |
+| **better-sqlite3** | One file, no server to run, synchronous and fast. A `STRICT` table and `CHECK` constraints guard the data ([data model](docs/data-model.md)). |
+| **zod** | One schema both validates a request and gives its TypeScript type. Every problem is reported, not only the first. |
+| **Jest + supertest** | Backend tests run the real Express app in memory, with no network or port. |
+| **Vitest + Vue Test Utils** (jsdom) | Same config as Vite; components are mounted and driven the way a user would. |
+| **Node 24 LTS** | Current LTS (Node 25 is end-of-life); Render also uses 24. Pinned in `.nvmrc` and `engines`. |
+| **TypeScript ~6.0** | The lint and test tooling doesn't support TypeScript 7 yet (see [CLAUDE.md](CLAUDE.md), "Dependency pins"). |
+| **One Render web service** | Express serves the API and the built frontend from one origin, so there's no CORS and only one thing to deploy ([deploy](docs/deploy.md)). |
+| **CSS only, with design tokens** | No UI library to learn or override. One stylesheet of tokens, and a test checks their contrast. |
+| **No client-side router, no SPA fallback** | It's one page. Unknown paths get a plain 404 instead of the app, so typos aren't hidden. |
+| **axe-core, dev-only** | Automated accessibility checks in the unit tests. Not shipped to users. |
+| **Merge commits** | Each PR is merged with a merge commit ("Merge pull request #N"), so every issue's small commits stay visible in the history. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  U([Browser]) --> C[Vue components]
+  C --> S[Pinia store]
+  S --> A["API client<br/>fetch /api/..."]
+  A -->|JSON over HTTP| R[Express routes]
+  subgraph Backend [Express app: createApp]
+    R --> Ctl[Controllers<br/>HTTP + zod validation]
+    Ctl --> Svc[Services<br/>transitions, priority]
+    Svc --> Repo[Repository<br/>SQL]
+  end
+  Repo --> DB[(SQLite)]
+  St[express.static<br/>frontend/dist] -. production only .-> U
+```
+
+**Backend layers** (routes → controllers → services → repository):
+- **Controllers** handle HTTP only: they parse and validate input with zod, call
+  a service, and send JSON.
+- **Services** hold the business rules: the allowed status changes and the
+  priority score (`calculatePriority`, a pure function).
+- **Only the repository touches the database**, through prepared statements.
+
+**Errors** always have one shape, `{ "error": { "message": "…", "details": … } }`,
+with `details` optional. One error handler maps them to status codes:
+- **400:** validation, or malformed JSON
+- **404:** unknown order or route
+- **409:** a status change that isn't allowed
+- **500:** anything else. The message is generic; the cause is logged and never
+  sent to the client.
+
+The full list is in [docs/api.md](docs/api.md#errors).
+
+**`createApp(db, { now, staticDir })`** builds the app from an injected database
+and clock:
+- `server.ts` passes a real file and `new Date`.
+- Tests pass an in-memory database and a fixed time, so "today" is predictable.
+- `server.ts` reads the config first and fails fast on bad values.
+
+**In production**, `STATIC_DIR` points at `frontend/dist`. Express mounts
+`express.static` **after** the `/api` routes and the `/api` 404 handler, so an
+unknown `/api/...` path still gets the JSON error, never `index.html`.
+
 ## Assumptions
 
 - **"Today" means today in UTC.** A new order's `dueDate` must not be before
