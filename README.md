@@ -358,6 +358,11 @@ TODO (Fahmi): written in my own words, issue #12
 
 ## How this was built
 
-TODO (Fahmi): prototyped in a separate practice repo first; this repo was rebuilt from scratch.
+I built a throwaway practice version first, in a separate private repository, to
+learn the tools (Claude Code, the stack, CI and Render) after a break from coding.
+This repository was then rebuilt from scratch as the real submission: no code was
+copied across, so the commit history, timestamps and AI Usage Log reflect this run
+only.
 
-TODO (Fahmi): actual time spent and what was cut.
+Time spent on this repository: about 5 hours of focused work between 2 December 2026
+and 3 December 2026 estimated from commit timestamps and my own time log.
