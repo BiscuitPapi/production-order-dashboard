@@ -46,12 +46,35 @@ describe('listOrders', () => {
     );
   });
 
-  it('leaves out status when not given', async () => {
+  it('leaves out status and sort when not given', async () => {
     fetchMock.mockResolvedValue(jsonResponse(makePage([], 0)));
 
     await listOrders({ limit: 20, offset: 0 });
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/orders?limit=20&offset=0');
+  });
+
+  it('sends the sort', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makePage([], 0)));
+
+    await listOrders({ limit: 20, offset: 20, sort: 'priority' });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/orders?limit=20&offset=20&sort=priority');
+  });
+
+  it('returns each order with its priority, null for Completed', async () => {
+    const orders = [
+      makeOrder({ id: 1, priority: { score: 77, level: 'High' } }),
+      makeOrder({ id: 2, status: 'Completed', priority: null }),
+    ];
+    fetchMock.mockResolvedValue(jsonResponse(makePage(orders, 2)));
+
+    const result = await listOrders({ limit: 20, offset: 0, sort: 'priority' });
+
+    expect(result.data.map((order) => order.priority)).toEqual([
+      { score: 77, level: 'High' },
+      null,
+    ]);
   });
 
   it('turns the API error shape into an ApiError with status, message and details', async () => {
