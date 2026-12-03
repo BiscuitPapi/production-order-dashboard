@@ -55,7 +55,11 @@ describe('OrderList', () => {
 
     const w = await mountList();
 
-    expect(w.find('.message').text()).toBe('No orders yet');
+    const empty = w.get('[data-test="empty-state"]');
+    expect(empty.findAll('p').map((p) => p.text())).toEqual([
+      'No orders yet',
+      'Create one with the New order form above.',
+    ]);
     expect(liveRegion(w)).toBe('No orders yet');
     expect(w.find('table').exists()).toBe(false);
   });
@@ -180,6 +184,115 @@ describe('OrderList', () => {
     expect(w.get('[role="alert"]').text()).toContain('Internal server error');
     expect(w.findAll('tbody tr')).toHaveLength(20);
     expect(w.get('[data-test="range"]').text()).toBe('Showing 1–20 of 46');
+  });
+});
+
+describe('OrderList pagination focus', () => {
+  // Pages of 20: 46 orders make 3 pages.
+  const firstPage = () => jsonResponse(makePage(makeOrders(20), 46, 0));
+  const secondPage = () => jsonResponse(makePage(makeOrders(20, 21), 46, 20));
+  const lastPage = () => jsonResponse(makePage(makeOrders(6, 41), 46, 40));
+
+  async function mountAttached(): Promise<VueWrapper> {
+    wrapper = mount(OrderList, { attachTo: document.body });
+    await flushPromises();
+    return wrapper;
+  }
+
+  async function press(w: VueWrapper, label: string): Promise<void> {
+    const target = button(w, label);
+    (target.element as HTMLButtonElement).focus();
+    await target.trigger('click');
+    await flushPromises();
+  }
+
+  it('keeps the pressed button focusable and marked busy while the page loads', async () => {
+    let resolvePage: (response: Response) => void = () => undefined;
+    fetchMock
+      .mockResolvedValueOnce(firstPage())
+      .mockReturnValueOnce(new Promise<Response>((resolve) => (resolvePage = resolve)));
+    const w = await mountAttached();
+
+    const next = button(w, 'Next');
+    (next.element as HTMLButtonElement).focus();
+    await next.trigger('click');
+
+    expect(next.attributes('disabled')).toBeUndefined();
+    expect(next.attributes('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(next.element);
+
+    // A second press while loading does nothing.
+    await next.trigger('click');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    resolvePage(secondPage());
+    await flushPromises();
+    expect(next.attributes('aria-disabled')).toBeUndefined();
+    expect(document.activeElement).toBe(next.element);
+  });
+
+  it('moves focus to Previous when Next reaches the last page', async () => {
+    fetchMock
+      .mockResolvedValueOnce(firstPage())
+      .mockResolvedValueOnce(secondPage())
+      .mockResolvedValueOnce(lastPage());
+    const w = await mountAttached();
+
+    await press(w, 'Next');
+    expect(document.activeElement).toBe(button(w, 'Next').element);
+
+    await press(w, 'Next');
+    expect(button(w, 'Next').attributes('disabled')).toBeDefined();
+    expect(document.activeElement).toBe(button(w, 'Previous').element);
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('moves focus to Next when Previous reaches the first page', async () => {
+    fetchMock.mockResolvedValueOnce(firstPage()).mockResolvedValueOnce(secondPage());
+    const w = await mountAttached();
+    await press(w, 'Next');
+
+    fetchMock.mockResolvedValueOnce(firstPage());
+    await press(w, 'Previous');
+
+    expect(button(w, 'Previous').attributes('disabled')).toBeDefined();
+    expect(document.activeElement).toBe(button(w, 'Next').element);
+  });
+
+  it('focuses the table region when both buttons end up disabled', async () => {
+    // The total shrank to one page while the user was on page 2.
+    fetchMock
+      .mockResolvedValueOnce(firstPage())
+      .mockResolvedValueOnce(jsonResponse(makePage(makeOrders(5, 21), 25, 20)));
+    const w = await mountAttached();
+    await press(w, 'Next');
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(makePage(makeOrders(5), 5, 0)));
+    await press(w, 'Previous');
+
+    expect(button(w, 'Previous').attributes('disabled')).toBeDefined();
+    expect(button(w, 'Next').attributes('disabled')).toBeDefined();
+    expect(document.activeElement).toBe(w.get('.table-scroll').element);
+  });
+
+  it('leaves focus alone if the user moved it during the load', async () => {
+    let resolvePage: (response: Response) => void = () => undefined;
+    fetchMock
+      .mockResolvedValueOnce(firstPage())
+      .mockResolvedValueOnce(secondPage())
+      .mockReturnValueOnce(new Promise<Response>((resolve) => (resolvePage = resolve)));
+    const w = await mountAttached();
+    await press(w, 'Next');
+
+    const next = button(w, 'Next');
+    (next.element as HTMLButtonElement).focus();
+    await next.trigger('click');
+    const region = w.get('.table-scroll').element as HTMLElement;
+    region.focus();
+
+    resolvePage(lastPage());
+    await flushPromises();
+    expect(document.activeElement).toBe(region);
   });
 });
 

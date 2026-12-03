@@ -215,7 +215,7 @@ describe('CreateOrderForm', () => {
     expect(w.get('[data-test="form-live-region"]').text()).toBe('Order 47 created');
   });
 
-  it('disables the button while submitting and ignores a second submit', async () => {
+  it('marks the button busy while submitting and ignores a second submit', async () => {
     let resolvePost: (response: Response) => void = () => undefined;
     fetchMock
       .mockReturnValueOnce(new Promise<Response>((resolve) => (resolvePost = resolve)))
@@ -228,14 +228,35 @@ describe('CreateOrderForm', () => {
 
     const button = w.get('button[type="submit"]');
     expect(button.text()).toBe('Creating…');
-    expect(button.attributes('disabled')).toBeDefined();
+    // aria-disabled, not disabled, so focus is not dropped.
+    expect(button.attributes('aria-disabled')).toBe('true');
+    expect(button.attributes('disabled')).toBeUndefined();
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     resolvePost(jsonResponse(makeOrder({ id: 48 }), 201));
     await flushPromises();
 
     expect(button.text()).toBe('Create order');
-    expect(button.attributes('disabled')).toBeUndefined();
+    expect(button.attributes('aria-disabled')).toBeUndefined();
     expect(fetchMock.mock.calls.filter((call) => call[1]?.method === 'POST')).toHaveLength(1);
+  });
+
+  it('keeps focus on the button while submitting and after a server error', async () => {
+    let resolvePost: (response: Response) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((resolve) => (resolvePost = resolve)));
+    const w = mountForm();
+    await fill(w, VALID);
+    const button = w.get<HTMLButtonElement>('button[type="submit"]');
+    button.element.focus();
+
+    await w.get('form').trigger('submit');
+    expect(document.activeElement).toBe(button.element);
+
+    resolvePost(jsonResponse({ error: { message: 'Internal server error' } }, 500));
+    await flushPromises();
+
+    expect(w.get('[role="alert"]').text()).toBe('Internal server error');
+    expect(document.activeElement).toBe(button.element);
+    expect(document.activeElement).not.toBe(document.body);
   });
 });

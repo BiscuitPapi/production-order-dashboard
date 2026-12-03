@@ -9,6 +9,8 @@ import StatusBadge from './StatusBadge.vue';
 const store = useOrdersStore();
 
 const tableScroll = ref<HTMLElement | null>(null);
+const previousButton = ref<HTMLButtonElement | null>(null);
+const nextButton = ref<HTMLButtonElement | null>(null);
 
 /** Button text for a move to each status. */
 const ACTION_LABELS: Record<OrderStatus, string> = {
@@ -65,12 +67,38 @@ function retry(): void {
   void store.fetchOrders();
 }
 
+/**
+ * Previous/Next stay enabled while a page loads (aria-disabled plus this guard), so
+ * the pressed button keeps focus. They are only truly disabled at the first or last
+ * page. If the pressed button becomes disabled that way, focus moves to the other
+ * paging button: it is next to the one just pressed and its action is reversible.
+ * If both are disabled, focus goes to the table region. Focus the user moved
+ * elsewhere during the load is left alone.
+ */
+async function goToPage(page: number, pressed: HTMLButtonElement | null): Promise<void> {
+  if (isLoading.value) {
+    return;
+  }
+  const pressedHadFocus = pressed !== null && document.activeElement === pressed;
+  await store.fetchOrders(page);
+  await nextTick();
+  if (!pressedHadFocus || !pressed.disabled) {
+    return;
+  }
+  const active = document.activeElement;
+  if (active !== pressed && active !== null && active !== document.body) {
+    return;
+  }
+  const other = pressed === previousButton.value ? nextButton.value : previousButton.value;
+  (other && !other.disabled ? other : tableScroll.value)?.focus();
+}
+
 function goToPrevious(): void {
-  void store.fetchOrders(store.currentPage - 1);
+  void goToPage(store.currentPage - 1, previousButton.value);
 }
 
 function goToNext(): void {
-  void store.fetchOrders(store.currentPage + 1);
+  void goToPage(store.currentPage + 1, nextButton.value);
 }
 
 onMounted(() => {
@@ -80,7 +108,7 @@ onMounted(() => {
 
 <template>
   <section
-    class="orders"
+    class="orders panel"
     aria-labelledby="orders-heading"
   >
     <h2 id="orders-heading">
@@ -103,6 +131,7 @@ onMounted(() => {
       <p>{{ store.errorMessage }}</p>
       <button
         type="button"
+        class="btn btn-secondary"
         @click="retry"
       >
         Try again
@@ -116,12 +145,18 @@ onMounted(() => {
       Loading orders…
     </p>
 
-    <p
+    <div
       v-else-if="isEmpty"
-      class="message"
+      class="empty"
+      data-test="empty-state"
     >
-      No orders yet
-    </p>
+      <p class="empty__title">
+        No orders yet
+      </p>
+      <p class="message">
+        Create one with the New order form above.
+      </p>
+    </div>
 
     <div
       v-if="store.notice?.kind === 'error'"
@@ -141,7 +176,10 @@ onMounted(() => {
         aria-labelledby="orders-caption"
       >
         <table :aria-busy="isLoading ? 'true' : undefined">
-          <caption id="orders-caption">
+          <caption
+            id="orders-caption"
+            class="visually-hidden"
+          >
             Production orders
           </caption>
           <thead>
@@ -175,9 +213,11 @@ onMounted(() => {
               :key="order.id"
               :data-order-id="order.id"
             >
-              <td>{{ order.id }}</td>
+              <td class="tabular">
+                {{ order.id }}
+              </td>
               <td>{{ order.productName }}</td>
-              <td class="numeric">
+              <td class="numeric tabular">
                 {{ order.quantity }}
               </td>
               <td
@@ -187,7 +227,10 @@ onMounted(() => {
                 <StatusBadge :status="order.status" />
               </td>
               <td>
-                <time :datetime="order.dueDate">{{ formatDueDate(order.dueDate) }}</time>
+                <time
+                  class="tabular"
+                  :datetime="order.dueDate"
+                >{{ formatDueDate(order.dueDate) }}</time>
               </td>
               <td>
                 <div
@@ -198,6 +241,7 @@ onMounted(() => {
                     v-for="target in allowedTransitions(order.status)"
                     :key="target"
                     type="button"
+                    class="btn btn-secondary"
                     :aria-label="actionLabel(order, target)"
                     :disabled="store.isSaving(order.id)"
                     @click="changeStatus(order, target)"
@@ -206,7 +250,10 @@ onMounted(() => {
                   </button>
                 </div>
                 <template v-else>
-                  <span aria-hidden="true">—</span>
+                  <span
+                    class="no-actions"
+                    aria-hidden="true"
+                  >—</span>
                   <span class="visually-hidden">No actions</span>
                 </template>
               </td>
@@ -219,20 +266,29 @@ onMounted(() => {
         class="pagination"
         aria-label="Pagination"
       >
-        <p data-test="range">
+        <p
+          class="pagination__range tabular"
+          data-test="range"
+        >
           Showing {{ store.rangeStart }}–{{ store.rangeEnd }} of {{ total }}
         </p>
         <div class="pagination__buttons">
           <button
+            ref="previousButton"
             type="button"
-            :disabled="!store.hasPrevious || isLoading"
+            class="btn btn-secondary"
+            :disabled="!store.hasPrevious"
+            :aria-disabled="isLoading ? 'true' : undefined"
             @click="goToPrevious"
           >
             Previous
           </button>
           <button
+            ref="nextButton"
             type="button"
-            :disabled="!store.hasNext || isLoading"
+            class="btn btn-secondary"
+            :disabled="!store.hasNext"
+            :aria-disabled="isLoading ? 'true' : undefined"
             @click="goToNext"
           >
             Next
@@ -244,37 +300,51 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
+.orders {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
 }
 
 .message {
-  margin: 1rem 0;
+  color: var(--color-text-muted);
+}
+
+.empty {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: center;
+  padding: var(--space-6) var(--space-4);
+  border: 1px dashed var(--color-border-control);
+  border-radius: var(--radius-control);
+  text-align: center;
+}
+
+.empty__title {
+  font-weight: 600;
 }
 
 .message--error {
-  padding: 0.75rem 1rem;
-  border: 1px solid #a4161a;
-  border-radius: 4px;
-  color: #7a0e12;
-  background: #fdecec;
-}
-
-.message--error p {
-  margin: 0 0 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-control);
+  color: var(--color-danger-text);
+  background: var(--color-danger-bg);
+  font-weight: 600;
 }
 
 .table-scroll {
+  /* Containing block for visually hidden text in the table, so it cannot widen the page. */
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
 }
 
 table {
@@ -282,22 +352,45 @@ table {
   border-collapse: collapse;
 }
 
-caption {
-  text-align: left;
-  font-weight: 600;
-  padding-bottom: 0.5rem;
-}
-
 th,
 td {
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid #d0d4d9;
+  padding: var(--space-2) var(--space-4);
   text-align: left;
+  vertical-align: middle;
   white-space: nowrap;
+}
+
+th {
+  background: var(--color-surface-sunken);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+tbody tr {
+  transition: background-color var(--transition-fast);
+}
+
+tbody tr:hover {
+  background: var(--color-row-hover);
+}
+
+td {
+  height: calc(var(--control-height) + var(--space-3));
+  border-top: 1px solid var(--color-border);
 }
 
 .numeric {
   text-align: right;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.no-actions {
+  color: var(--color-text-muted);
 }
 
 .pagination {
@@ -305,38 +398,30 @@ td {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
+  gap: var(--space-3);
 }
 
-.pagination p {
-  margin: 0;
+.pagination__range {
+  color: var(--color-text-muted);
 }
 
 .pagination__buttons {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
-button {
-  padding: 0.375rem 0.875rem;
-  font: inherit;
-  cursor: pointer;
-}
+/* Narrow screens: range on its own line, buttons share the row. */
+@media (max-width: 479px) {
+  .pagination__range {
+    flex-basis: 100%;
+  }
 
-button:disabled {
-  cursor: not-allowed;
-}
+  .pagination__buttons {
+    flex: 1;
+  }
 
-.actions {
-  display: flex;
-  gap: 0.5rem;
-}
-
-button:focus-visible,
-td:focus-visible,
-.table-scroll:focus-visible {
-  outline: 3px solid #0b57d0;
-  outline-offset: 2px;
+  .pagination__buttons .btn {
+    flex: 1;
+  }
 }
 </style>

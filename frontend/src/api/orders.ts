@@ -55,6 +55,9 @@ function isErrorBody(body: unknown): body is ErrorBody {
   );
 }
 
+/** Statuses a proxy or gateway sends when it cannot reach our server. */
+const GATEWAY_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
+
 /**
  * Calls the API and returns the parsed JSON body. Every failure becomes an ApiError
  * with a message that is safe to show to the user.
@@ -74,6 +77,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     body = await response.json();
   } catch {
+    // Gateway statuses mean a proxy could not reach us (the Vite dev proxy sends an
+    // empty 502). A 500 that isn't JSON didn't come from our API either, because its
+    // errors are always JSON. Both get the connection message.
+    if (GATEWAY_STATUSES.has(response.status) || response.status === 500) {
+      throw new ApiError(response.status, NETWORK_ERROR_MESSAGE);
+    }
     throw new ApiError(
       response.status,
       `The server sent an unexpected response (HTTP ${response.status}).`,
@@ -81,8 +90,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!response.ok) {
+    // Our API's own error shape always wins, so a JSON 500 keeps its message.
     if (isErrorBody(body)) {
       throw new ApiError(response.status, body.error.message, body.error.details);
+    }
+    if (GATEWAY_STATUSES.has(response.status)) {
+      throw new ApiError(response.status, NETWORK_ERROR_MESSAGE);
     }
     throw new ApiError(response.status, `Request failed (HTTP ${response.status}).`);
   }

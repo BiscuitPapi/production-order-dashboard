@@ -18,7 +18,8 @@ describe('App', () => {
     const wrapper = mount(App, { global: { plugins: [createPinia()] } });
     await flushPromises();
 
-    expect(wrapper.find('main h1').text()).toBe('Production Order Dashboard');
+    expect(wrapper.findAll('h1').map((h) => h.text())).toEqual(['Production Order Dashboard']);
+    expect(wrapper.find('header h1').exists()).toBe(true);
     expect(wrapper.findAll('main h2').map((h) => h.text())).toEqual(['New order', 'Orders']);
     expect(wrapper.find('main form').exists()).toBe(true);
     expect(wrapper.find('main table').exists()).toBe(true);

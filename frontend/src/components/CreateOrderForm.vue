@@ -76,6 +76,10 @@ function showServerError(error: unknown): void {
     error instanceof ApiError ? error.message : 'Something went wrong. Please try again.';
 }
 
+/**
+ * While submitting, the button is aria-disabled rather than disabled, so it keeps
+ * focus (a disabled button drops focus to <body>). This guard ignores repeat submits.
+ */
 async function onSubmit(): Promise<void> {
   if (submitting.value) {
     return;
@@ -115,7 +119,7 @@ async function onSubmit(): Promise<void> {
 
 <template>
   <section
-    class="create-order"
+    class="create-order panel"
     aria-labelledby="new-order-heading"
   >
     <h2 id="new-order-heading">
@@ -131,6 +135,7 @@ async function onSubmit(): Promise<void> {
     </p>
 
     <form
+      class="create-order__form"
       novalidate
       @submit.prevent="onSubmit"
     >
@@ -142,7 +147,7 @@ async function onSubmit(): Promise<void> {
         {{ formError }}
       </div>
 
-      <div class="field">
+      <div class="field field--name">
         <label for="new-order-productName">Product Name</label>
         <input
           id="new-order-productName"
@@ -162,7 +167,7 @@ async function onSubmit(): Promise<void> {
         </p>
       </div>
 
-      <div class="field">
+      <div class="field field--quantity">
         <label for="new-order-quantity">Quantity</label>
         <input
           id="new-order-quantity"
@@ -184,7 +189,7 @@ async function onSubmit(): Promise<void> {
         </p>
       </div>
 
-      <div class="field">
+      <div class="field field--date">
         <label for="new-order-dueDate">Due Date</label>
         <input
           id="new-order-dueDate"
@@ -206,7 +211,8 @@ async function onSubmit(): Promise<void> {
 
       <button
         type="submit"
-        :disabled="submitting"
+        class="btn btn-primary create-order__submit"
+        :aria-disabled="submitting ? 'true' : undefined"
       >
         {{ submitting ? 'Creating…' : 'Create order' }}
       </button>
@@ -215,71 +221,104 @@ async function onSubmit(): Promise<void> {
 </template>
 
 <style scoped>
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
+.create-order {
+  display: grid;
+  gap: var(--space-4);
 }
 
-form {
+.create-order__form {
   display: grid;
-  gap: 0.75rem;
-  max-width: 28rem;
+  gap: var(--space-4);
 }
 
 .field {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-1);
+  align-content: start;
+  min-width: 0;
 }
 
 label {
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
 input {
-  padding: 0.375rem 0.5rem;
-  font: inherit;
-  border: 1px solid #6e7781;
-  border-radius: 4px;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-control);
+  transition: border-color var(--transition-fast);
+}
+
+input:hover {
+  border-color: var(--color-text-muted);
+}
+
+input[type='number'],
+input[type='date'] {
+  font-variant-numeric: tabular-nums;
 }
 
 input[aria-invalid='true'] {
-  border: 2px solid #a4161a;
+  border: 2px solid var(--color-danger-border);
+  padding: calc(var(--space-2) - 1px) calc(var(--space-3) - 1px);
 }
 
 .field-error {
-  margin: 0;
-  color: #7a0e12;
+  color: var(--color-danger-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 
 .form-error {
-  padding: 0.75rem 1rem;
-  border: 1px solid #a4161a;
-  border-radius: 4px;
-  color: #7a0e12;
-  background: #fdecec;
+  grid-column: 1 / -1;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-control);
+  color: var(--color-danger-text);
+  background: var(--color-danger-bg);
+  font-weight: 600;
 }
 
-button {
-  justify-self: start;
-  padding: 0.375rem 0.875rem;
-  font: inherit;
-  cursor: pointer;
+.create-order__submit {
+  width: 100%;
 }
 
-button:disabled {
-  cursor: not-allowed;
+/* Two columns: name on its own row, quantity and date side by side. */
+@media (min-width: 640px) {
+  .create-order__form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .field--name {
+    grid-column: 1 / -1;
+  }
+
+  .create-order__submit {
+    width: auto;
+    justify-self: start;
+  }
 }
 
-input:focus-visible,
-button:focus-visible {
-  outline: 3px solid #0b57d0;
-  outline-offset: 2px;
+/* One row: name, quantity, date, button aligned with the inputs. */
+@media (min-width: 1024px) {
+  .create-order__form {
+    grid-template-columns: minmax(0, 2fr) 9rem 12rem auto;
+    column-gap: var(--space-3);
+  }
+
+  .field--name {
+    grid-column: auto;
+  }
+
+  .create-order__submit {
+    align-self: start;
+
+    /* label line (1.5em at 16px) + the label gap */
+    margin-top: calc(1.5rem + var(--space-1));
+  }
 }
 </style>

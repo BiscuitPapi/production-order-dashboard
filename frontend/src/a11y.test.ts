@@ -1,0 +1,160 @@
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import axe from 'axe-core';
+import { createPinia } from 'pinia';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import indexHtml from '../index.html?raw';
+import App from './App.vue';
+import { jsonResponse, makeOrder, makePage } from './test/fixtures';
+
+/*
+ * Automated accessibility checks with axe-core, on the whole app in each main
+ * state, plus cheap structure checks. Colour contrast is off here because jsdom
+ * cannot compute rendered colours; src/styles/contrast.test.ts covers it.
+ */
+
+const fetchMock = vi.fn<typeof fetch>();
+let wrapper: VueWrapper | undefined;
+
+const page = new DOMParser().parseFromString(indexHtml, 'text/html');
+
+const ROWS = [
+  makeOrder({ id: 1, productName: 'Valve body', status: 'Completed', dueDate: '2026-12-10' }),
+  makeOrder({ id: 2, productName: 'Pump housing', status: 'In Progress', dueDate: '2026-12-11' }),
+  makeOrder({ id: 3, productName: 'Gearbox cover', status: 'Pending', dueDate: '2026-12-12' }),
+];
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', fetchMock);
+  // Give the test document the real page's language and title.
+  document.documentElement.lang = page.documentElement.lang;
+  document.title = page.title;
+});
+
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = undefined;
+  document.body.innerHTML = '';
+  vi.unstubAllGlobals();
+  fetchMock.mockReset();
+});
+
+async function mountApp(): Promise<VueWrapper> {
+  const root = document.createElement('div');
+  root.id = 'app';
+  document.body.append(root);
+  wrapper = mount(App, { attachTo: root, global: { plugins: [createPinia()] } });
+  await flushPromises();
+  return wrapper;
+}
+
+/** Runs axe on the whole document and returns serious and critical violations. */
+async function seriousViolations(): Promise<string[]> {
+  const results = await axe.run(document, {
+    rules: { 'color-contrast': { enabled: false } },
+  });
+  return results.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => `${violation.id}: ${violation.help} (${violation.nodes.length} nodes)`);
+}
+
+/** All violations of any impact, for the stricter checks below. */
+async function allViolations(): Promise<string[]> {
+  const results = await axe.run(document, {
+    rules: { 'color-contrast': { enabled: false } },
+  });
+  return results.violations.map((violation) => `${violation.impact ?? 'unknown'} ${violation.id}`);
+}
+
+describe('axe: no serious or critical violations', () => {
+  it('with orders in every status', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 3)));
+    await mountApp();
+
+    expect(await seriousViolations()).toEqual([]);
+  });
+
+  it('with no orders (empty state)', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makePage([], 0)));
+    await mountApp();
+
+    expect(await seriousViolations()).toEqual([]);
+  });
+
+  it('when the list fails to load (error state)', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ error: { message: 'Internal server error' } }, 500));
+    await mountApp();
+
+    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+    expect(await seriousViolations()).toEqual([]);
+  });
+
+  it('with field errors in the form', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 3)));
+    const w = await mountApp();
+
+    await w.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(3);
+    expect(await seriousViolations()).toEqual([]);
+  });
+
+  it('with orders: no violations of any impact', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 3)));
+    await mountApp();
+
+    expect(await allViolations()).toEqual([]);
+  });
+});
+
+describe('page structure', () => {
+  it('index.html sets the language and a meaningful title', () => {
+    expect(page.documentElement.lang).toBe('en');
+    expect(page.title).toBe('Production Order Dashboard');
+    expect(page.querySelector('meta[name="viewport"]')?.getAttribute('content')).toContain(
+      'width=device-width',
+    );
+  });
+
+  it('has one h1, an h2 for the form and the list, and the landmarks', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 3)));
+    await mountApp();
+
+    expect([...document.querySelectorAll('h1')].map((h) => h.textContent?.trim())).toEqual([
+      'Production Order Dashboard',
+    ]);
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.trim())).toEqual([
+      'New order',
+      'Orders',
+    ]);
+    expect(document.querySelectorAll('header')).toHaveLength(1);
+    expect(document.querySelectorAll('main')).toHaveLength(1);
+    expect(document.querySelector('nav')?.getAttribute('aria-label')).toBe('Pagination');
+  });
+
+  it('gives every input a visible label', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 3)));
+    await mountApp();
+
+    const inputs = [...document.querySelectorAll('input')];
+    expect(inputs).toHaveLength(3);
+    for (const input of inputs) {
+      const label = document.querySelector(`label[for="${input.id}"]`);
+      expect(label?.textContent?.trim(), `label for #${input.id}`).toBeTruthy();
+      expect(label?.classList.contains('visually-hidden')).toBe(false);
+    }
+  });
+
+  it('makes the scrollable table region focusable and named', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 3)));
+    await mountApp();
+
+    const region = document.querySelector('.table-scroll');
+    expect(region?.getAttribute('tabindex')).toBe('0');
+    expect(region?.getAttribute('role')).toBe('region');
+    const labelId = region?.getAttribute('aria-labelledby');
+    expect(labelId && document.getElementById(labelId)?.textContent?.trim()).toBe(
+      'Production orders',
+    );
+  });
+});

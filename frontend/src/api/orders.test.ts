@@ -68,12 +68,12 @@ describe('listOrders', () => {
   });
 
   it('uses a generic message for an error response without the error shape', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ oops: true }, 503));
+    fetchMock.mockResolvedValue(jsonResponse({ oops: true }, 500));
 
     const error = await catchError(listOrders({ limit: 20, offset: 0 }));
 
-    expect(error.status).toBe(503);
-    expect(error.message).toBe('Request failed (HTTP 503).');
+    expect(error.status).toBe(500);
+    expect(error.message).toBe('Request failed (HTTP 500).');
     expect(error.details).toBeUndefined();
   });
 
@@ -86,18 +86,62 @@ describe('listOrders', () => {
     expect(error.message).toBe(NETWORK_ERROR_MESSAGE);
   });
 
-  it('turns a non-JSON response into an ApiError', async () => {
+  it('turns another non-JSON response into an ApiError', async () => {
     fetchMock.mockResolvedValue(
-      new Response('<html>Bad Gateway</html>', {
-        status: 502,
+      new Response('<!doctype html><title>App</title>', {
+        status: 200,
         headers: { 'Content-Type': 'text/html' },
       }),
     );
 
     const error = await catchError(listOrders({ limit: 20, offset: 0 }));
 
-    expect(error.status).toBe(502);
-    expect(error.message).toBe('The server sent an unexpected response (HTTP 502).');
+    expect(error.status).toBe(200);
+    expect(error.message).toBe('The server sent an unexpected response (HTTP 200).');
+  });
+});
+
+describe('gateway and proxy errors', () => {
+  const html = (status: number) =>
+    new Response('<html><body>Bad Gateway</body></html>', {
+      status,
+      headers: { 'Content-Type': 'text/html' },
+    });
+  const empty = (status: number) => new Response(null, { status });
+
+  it.each([
+    ['an HTML 502', () => html(502), 502],
+    ['an empty 502 (what the Vite dev proxy sends when the backend is down)', () => empty(502), 502],
+    ['an empty 503', () => empty(503), 503],
+    ['an HTML 504', () => html(504), 504],
+    ['a JSON 503 without our error shape', () => jsonResponse({ status: 'unavailable' }, 503), 503],
+    ['an HTML 500', () => html(500), 500],
+    ['an empty 500', () => empty(500), 500],
+  ])('shows the connection message for %s and keeps the status', async (_name, response, status) => {
+    fetchMock.mockResolvedValue(response());
+
+    const error = await catchError(listOrders({ limit: 20, offset: 0 }));
+
+    expect(error.status).toBe(status);
+    expect(error.message).toBe(NETWORK_ERROR_MESSAGE);
+  });
+
+  it('keeps our own message for a JSON 500 from the API', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ error: { message: 'Internal server error' } }, 500));
+
+    const error = await catchError(listOrders({ limit: 20, offset: 0 }));
+
+    expect(error.status).toBe(500);
+    expect(error.message).toBe('Internal server error');
+  });
+
+  it('keeps our own message if a 503 carries our error shape', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ error: { message: 'Down for maintenance' } }, 503));
+
+    const error = await catchError(createOrder({ productName: 'A', quantity: 1, dueDate: '2026-12-31' }));
+
+    expect(error.status).toBe(503);
+    expect(error.message).toBe('Down for maintenance');
   });
 });
 

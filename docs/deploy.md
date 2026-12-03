@@ -99,7 +99,11 @@ is open.
 CI (`.github/workflows/ci.yml`) runs lint, test and build for both packages on
 every pull request and on every push to `main`.
 
-Set Auto-Deploy to **After CI Checks Pass** (render.com/docs/deploys):
+**This service's Auto-Deploy is set to After CI Checks Pass.** Merges to `main`
+deploy automatically once the backend and frontend CI checks pass. If a check
+fails, there is no deploy.
+
+How Render applies the setting (render.com/docs/deploys):
 - Render deploys a new commit on `main` only after **all** of its CI checks pass.
   GitHub checks count as passed when their conclusion is `success`, `neutral` or
   `skipped`.
@@ -123,8 +127,8 @@ come from the first build and deploy:
   and the frontend on Render's port.
 - **Health check:** Health Check Path `/api/health` was accepted on the free
   instance.
-- **Auto-Deploy:** set to **After CI Checks Pass**. The first merge to `main` after
-  the service was created is the first real test of it.
+- **Auto-Deploy:** set to **After CI Checks Pass** (see
+  [Continuous deployment](#continuous-deployment)).
 - **npm audit warnings:** `npm ci` reported 5 moderate warnings in `frontend/` and
   18 in `backend/`. All of them are in **devDependencies**:
   - frontend: the `@vue/test-utils` tree, through `js-beautify`, `editorconfig`,
