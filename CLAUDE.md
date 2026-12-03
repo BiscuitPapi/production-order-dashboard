@@ -75,5 +75,10 @@ Statuses: Pending, In Progress, Completed.
 ### Default list order
 Orders are listed by `due_date` ascending, then `id` ascending, so pages are stable.
 
+### Due date "today"
+`dueDate` must not be before today, and "today" is the date of the injected
+clock (`createApp(db, { now })`) in UTC. Checked in request validation (zod), not
+in the service. Near midnight this can differ from a user's local date.
+
 ### Priority formula
 To be decided by the project owner. Do not choose weights without asking.
