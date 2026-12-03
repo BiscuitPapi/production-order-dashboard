@@ -293,6 +293,7 @@ of its scripts were run.
 | 2026-12-04 | #8 | Design pass, then accessibility and small screens | [Accessibility](docs/ai-log.md#2026-12-04-accessibility-and-responsive-pass-with-a-design-pass-8) |
 | 2026-12-04 | #9 | Priority score: formula, API sort, badge | [Priority](docs/ai-log.md#2026-12-04-priority-score-9) |
 | 2026-12-04 | #10, #11 | This README | [README](docs/ai-log.md#2026-12-04-readme-10-11) |
+| 2026-12-04 | #12 | Stakeholder paragraph (written by me) | [Stakeholder summary](docs/ai-log.md#2026-12-04-stakeholder-summary-12) |
 
 The verbatim prompts, the output summaries, and my "What I did with it" notes are
 in [docs/ai-log.md](docs/ai-log.md).

@@ -862,3 +862,28 @@ wrote the README in four commits and left placeholders for #12 and "How this
 was built".
 
 **What I did with it:** I set the README structure and its rules: document only what exists, run every setup command before writing it down, and link to docs/ instead of repeating detail. I chose to keep the full prompts in docs/ai-log.md with a linked table in the README's AI Usage Log section. I reviewed the plan and corrected five points: #5 did have a break-and-confirm check; nvm is optional; the real reason for Node 24 is that it's the current LTS (Render using it is a bonus); the CI gate is described as "configured to require" because I haven't proven it with a failing PR yet; and a fresh screenshot was captured. Claude Code ran the setup from a fresh clone of main and all steps passed. I left the stakeholder paragraph and the "How this was built" section to write myself.
+
+## 2026-12-04: Stakeholder summary (#12)
+
+**Prompt (verbatim):**
+
+> Issue #12: stakeholder paragraph. Plan mode first.
+> Branch: git checkout main && git pull, then docs/12-stakeholder-summary.
+> Replace the placeholder under the README's "Stakeholder summary" heading with
+> exactly this text, without editing it:
+>
+> Today, many production teams keep track of orders by hand: in WhatsApp chats, text messages or spreadsheets. That works when there are only a few orders, but it gets harder to keep track and more tedious as the list grows, and late or stuck orders are easy to miss. This dashboard puts every order in one organized, clean place where managers can see what's due, add new orders and move each one through its stages without mistakes. It also sorts orders by importance, so the most urgent work rises to the top instead of someone having to work that out by hand every morning. This supports SuDu AI's goal of automating 80% of routine operations: the next steps would be checks that run on a schedule, such as flagging late orders automatically, and handling many orders at once instead of one by one, so managers spend less time on routine tracking and more time solving real problems.
+>
+> Add an AI log entry for #12: say I wrote the paragraph myself, using a sentence
+> outline from Claude (chat) and its review comments on my draft; no AI wrote the
+> text. "What I did with it" only from what I've told you.
+> Commit as docs. On "push", open the PR with "Closes #12" if the issue's checklist
+> is done.
+
+**Output summary:** Claude Code put the paragraph into the README's
+Stakeholder summary section unchanged, checked it against the text in the
+prompt, and added this entry and a row in the README's AI Usage Log table.
+
+**What I did with it:** I wrote the stakeholder paragraph myself, using a
+sentence outline from Claude (chat) and its review comments on my draft. No AI
+wrote the text.
