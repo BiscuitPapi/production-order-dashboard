@@ -166,6 +166,108 @@ and clock:
 `express.static` **after** the `/api` routes and the `/api` 404 handler, so an
 unknown `/api/...` path still gets the JSON error, never `index.html`.
 
+## Testing strategy
+
+**372 automated tests:** 165 backend (Jest, 10 files) and 207 frontend (Vitest,
+12 files). All pass, counted on 2026-12-04.
+
+| Side | Level | What | Files |
+|---|---|---|---|
+| Backend | Unit | The priority formula (pure function), the service rules (with an in-memory fake repository), config parsing | `priority`, `order.service`, `config` |
+| Backend | Integration, real SQLite in memory | Schema and constraints, repository queries, seeding, startup | `database`, `order.repository`, `seed`, `startup` |
+| Backend | Integration, HTTP | The whole app through `createApp` and supertest: status codes, error shapes, paging, sorting, static serving | `orders.api`, `health`, `static` |
+| Frontend | Unit | API client (with `fetch` mocked), Pinia store, transition and form rules, date helpers, CSS token contrast and rules | `api/orders`, `stores/orders`, `domain/*`, `utils/date`, `styles/*` |
+| Frontend | Component | Form, list and badges mounted in jsdom with Vue Test Utils: validation, focus after each action, live-region text, paging and sorting | `CreateOrderForm`, `OrderList`, `PriorityBadge`, `App` |
+| Frontend | Accessibility | axe-core on the whole app in five states, plus structure checks (lang, one h1, labels, landmarks) | `a11y` |
+
+How the tests stay reliable:
+- **Injected clock and in-memory database.** `createApp(db, { now })` and the
+  service's `clock` let tests fix "today". Each backend test opens a fresh
+  `:memory:` database, so tests don't share state.
+- **Timezone tests:**
+  - The form's "today" uses the browser's local date. Its tests run near
+    midnight in other timezones.
+  - Priority counts days in UTC. Its tests cross a DST change and a leap day.
+- **Accessibility checks:** the contrast test reads the colours from
+  `base.css`, so a colour change that breaks WCAG AA fails CI. jsdom can't
+  compute colours, so axe runs with its contrast rule off.
+- **Checking that tests fail when the code is broken.** In #5, #6, #8 and #9,
+  the code was broken on purpose to confirm the tests caught it, then restored
+  (never committed):
+  - **#5:** one broken assertion made `npm test` exit with code 1.
+  - **#6:** the local-date helper switched to UTC.
+  - **#8:** a weaker colour, a missing label, and the old focus code.
+  - **#9:** day counting in local time, and the rounding guard removed.
+- **No end-to-end browser tests.** Browser checks were manual (below).
+
+**CI** (`.github/workflows/ci.yml`) has two jobs, `backend` and `frontend`. Each
+runs `npm ci`, lint, test and build on every pull request and every push to
+`main`. A repository ruleset on `main` is configured to require a pull request
+and both checks before merging, and it blocks force pushes.
+
+**Manual checks done so far:**
+- headless Chrome at 320, 375, 768 and 1280px: no sideways page scroll, all
+  controls at least 44px, tab order and focus ring on every stop, reduced
+  motion (#8)
+- the priority-sorted list at 320 and 1280px (#9)
+- the live deploy: the seeded orders load, creating an order, changing a
+  status, and the JSON 404 (#7)
+- these setup steps on a fresh clone (#10)
+
+**Pending:** a VoiceOver walkthrough (#13).
+
+## Scalability
+
+**Today:**
+- **Paging everywhere:** `limit` defaults to 20 and is capped at 100, so no
+  request returns the whole table.
+- **Indexes** on `status` and `due_date`, the filter and the default sort.
+- **Prepared statements,** created once per app and reused.
+- **A stateless API** apart from the database: no sessions or in-memory state.
+  Every request can be served from the SQLite file alone.
+
+**Next steps, as load grows:**
+
+| Step | What it gives | Trade-off |
+|---|---|---|
+| **Postgres** behind the repository | A managed, shared database with backups and concurrent writers. Only `backend/src/repositories/` and schema migrations change; services, controllers and the API stay as they are. | Another service to run and pay for, and async queries instead of synchronous ones. |
+| **Several app instances** behind a load balancer | More requests per second, and no single point of failure. Possible only **after** the database is external: SQLite is a local file. | Logs and metrics need collecting from several places. |
+| **Caching** list responses: HTTP `ETag`/`Cache-Control`, or a short-TTL cache (seconds) keyed by query | Fewer identical queries when many people watch the same list. Worth it only when reads far outnumber writes and the database is the bottleneck. | Lists can be slightly stale, and creates and status changes must invalidate the cache. |
+| **Priority sort in the database** | Today `sort=priority` scores the whole filtered set in memory. It could move to an SQL expression (`julianday`) or to a precomputed column with an index, refreshed daily ([details](docs/api.md#sorting-by-priority-limits)). | The formula then lives in SQL too, or a daily job has to run. |
+| **Background jobs** | Imports, notifications and the daily priority refresh, off the request path. | A queue and workers to run and monitor. |
+
+## Microservices path
+
+**Start as a modular monolith**, which is what this is. One team, one deploy,
+and one database transaction for each change are the cheapest setup. The layers
+(routes, controllers, services, repository) already mark where the module could
+be cut out later.
+
+**What would split first:** integrations with other systems, such as a MES on
+the shop floor or a company-wide ERP. They are slow, they fail in their own
+ways, and they scale differently from the orders core. A separate
+**integrations service** would keep their outages away from planners using the
+dashboard.
+
+**How the parts would talk:**
+- **Events from the orders service:** `OrderCreated` and
+  `OrderStatusChanged`, written to an outbox table in the same transaction as
+  the change, so no event is lost.
+- **Other services subscribe** instead of calling the orders API in a loop.
+- **An API gateway** in front of the services for routing, authentication and
+  rate limits.
+
+**Trade-offs, honestly:**
+- **More to operate:** several deploys, centralised logs, tracing and
+  monitoring.
+- **Eventual consistency:** another service sees a status change a moment
+  later, not in the same transaction.
+- **Network failures** between services must be handled: retries, and
+  idempotent consumers.
+
+It's worth it only with several teams, or parts with clearly different load or
+reliability needs. At this module's size, it isn't yet.
+
 ## Assumptions
 
 - **"Today" means today in UTC.** A new order's `dueDate` must not be before
