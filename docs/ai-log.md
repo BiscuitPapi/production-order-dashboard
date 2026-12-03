@@ -226,3 +226,76 @@ be filled in before the related PR is merged.
 **Output summary:** Claude planned first, then checked that zod 4.6.7 (no dependencies) typechecks with TypeScript 6.0.3 before installing it. It added zod schemas, one Express 5 error handler (400/404/409, generic logged 500), and controllers and routes over the unchanged service and repository, with `createApp(db, { now })`. It also added 50 supertest cases, docs/api.md, and the UTC "today" decision in CLAUDE.md and the README; lint, 90 tests and build pass, and the nine curl checks returned the expected statuses. A first test commit that slipped through with one failing assertion (a piped `tail` hid jest's exit code) was fixed and amended before any push.
 
 **What I did with it:** I decided two open questions before giving the prompt: reject due dates in the past (a past due date is most likely a typo), and keep GET /api/orders/:id. I chose UTC as the definition of "today" and had it recorded in CLAUDE.md and the README. I required zod to be checked against our TypeScript pin before it was installed. I reviewed the plan and accepted three choices Claude Code flagged: unknown query parameters are ignored, Express's default 413 is kept for large bodies, and a wrong method returns 404 rather than 405 (noted as a known limitation). Claude Code reported that one commit had a failing test because piping through `tail` hid jest's exit code; it was fixed and amended before anything was pushed. [CHECK: I then ran lint, tests and build for both packages myself before pushing.]
+## 2026-12-03: Frontend order list (#5)
+
+**Prompt (verbatim):**
+
+> Issue #5: Frontend order list. Plan mode first — show me the plan before writing code.
+>
+> Context: read CLAUDE.md, docs/api.md and the existing frontend (package.json,
+> vite.config.ts, src/main.ts, App.vue, App.test.ts) before planning. The backend API
+> from #4 is merged; do not change backend code. Scope is the list only — the create
+> form and status button are issue #6, but design the store so #6 can add actions
+> without restructuring.
+>
+> Branch: git checkout main && git pull, then feat/5-order-list.
+>
+> Dependencies: Pinia is new for the frontend — tell me the version and confirm it
+> works with our Vue and TypeScript versions before installing. No other new
+> dependencies without asking.
+>
+> 1. Vite dev proxy: /api -> http://localhost:3000. The frontend only uses relative
+>    /api URLs (no hard-coded host), so the same build works when Express serves it.
+>
+> 2. Types (src/types/order.ts): Order, OrderStatus, ListMeta, matching docs/api.md
+>    exactly (camelCase). Note in a comment that these mirror the backend types by
+>    hand; a shared package is a possible later improvement.
+>
+> 3. API client (src/api/orders.ts): listOrders({ limit, offset, status? }) returning
+>    { data, meta }. One ApiError class carrying status, message and details, parsed
+>    from the { error: { message, details? } } shape. Network failures and non-JSON
+>    responses become an ApiError with a friendly message. No any.
+>
+> 4. Pinia store (src/stores/orders.ts): orders, meta, a loading state
+>    ('idle' | 'loading' | 'success' | 'error'), errorMessage, page size 20, and
+>    fetchOrders(page). Components never call fetch directly.
+>
+> 5. Components:
+>    - OrderList.vue: a <table> with a <caption>, <th scope="col"> headers, columns
+>      Order ID, Product Name, Quantity, Status, Due Date. Wrap the table in a scroll
+>      container (tabindex="0", aria-label) so it works at 320px wide.
+>    - StatusBadge.vue: shows the status as text (never colour alone).
+>    - States: loading, empty ("No orders yet"), error with role="alert" and a
+>      "Try again" button that refetches. One live region with role="status" is
+>      always rendered and its text changes (e.g. "Loaded 20 of 46 orders").
+>    - Paging: "Showing 1–20 of 46" plus Previous/Next buttons, disabled at the ends.
+>    - Due dates: format from the YYYY-MM-DD parts without new Date(string), as
+>      "31 Dec 2026", inside <time datetime="2026-12-31">. Put the formatter in
+>      src/utils/date.ts.
+>    Keep styling minimal and readable; the full accessibility/responsive pass is #8.
+>
+> 6. Tests (Vitest, jsdom, @vue/test-utils, fetch mocked — no real network):
+>    - date formatter: normal dates, month/year boundaries, no timezone drift
+>    - API client: success, error shape -> ApiError with details, network failure,
+>      non-JSON response
+>    - store: loading -> success, loading -> error, paging offsets
+>    - OrderList: loading, empty, error + Try again refetches, rows render with
+>      status text and <time datetime>, Previous/Next disabled at the ends
+>    Replace or update the placeholder App test as needed.
+>
+> Commits (small, conventional): pinia + store skeleton; types + API client + tests;
+> date util + tests; list components + tests; App wiring + proxy; AI log entry
+> (my prompt verbatim with the line "Drafted with Claude (chat) acting as reviewer;
+> I reviewed it before sending.", short summary, "What I did with it" left as a TODO
+> for me).
+>
+> After building: in frontend run npm run lint, npm test, npm run build, and make sure
+> a failing test fails the command (no piping through tail). Then start the backend
+> (seeded) on 3000 and the frontend dev server, and tell me the URL so I can check it
+> in the browser myself. Do not push until I say "push".
+
+Drafted with Claude (chat) acting as reviewer; I reviewed it before sending.
+
+**Output summary:** Claude found Pinia 4.1.0 was already installed in #2, with its peer dependencies met (Vue 3.5.46, TypeScript 6.0.3), so this issue adds no dependencies; it moved the store commit after the API client, which it depends on. It added order types, an API client with one ApiError, a Pinia store (load state, pages of 20, stale-response guard), a timezone-safe due date formatter, and OrderList/StatusBadge with a captioned table, live region, retrying alert and Previous/Next paging, all wired into App with a Vite /api proxy. Lint, 43 tests and build pass; a deliberately broken test made `npm test` exit 1, and the app ran against a seeded scratch backend with 46 orders.
+
+**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
