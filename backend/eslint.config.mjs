@@ -10,4 +10,14 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'error',
     },
   },
+  {
+    // Services hold business rules and must not reach the database directly.
+    files: ['src/services/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['**/db/*'], message: 'Services must use a repository.' }] },
+      ],
+    },
+  },
 );

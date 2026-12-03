@@ -1,0 +1,24 @@
+export const ORDER_STATUSES = ['Pending', 'In Progress', 'Completed'] as const;
+
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export interface Order {
+  /** Also serves as the order number. */
+  id: number;
+  productName: string;
+  quantity: number;
+  status: OrderStatus;
+  /** Calendar date, YYYY-MM-DD. */
+  dueDate: string;
+  /** ISO 8601 UTC timestamp. */
+  createdAt: string;
+  /** ISO 8601 UTC timestamp. */
+  updatedAt: string;
+}
+
+/** Fields a caller provides when creating an order. */
+export interface NewOrderInput {
+  productName: string;
+  quantity: number;
+  dueDate: string;
+}

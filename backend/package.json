@@ -12,7 +12,8 @@
     "build": "tsc --noEmit && tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "lint": "eslint .",
-    "test": "jest"
+    "test": "jest",
+    "seed": "tsx src/scripts/seed.ts"
   },
   "jest": {
     "preset": "ts-jest",
@@ -25,10 +26,12 @@
     }
   },
   "dependencies": {
+    "better-sqlite3": "^13.2.0",
     "express": "^5.3.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.19.4",
