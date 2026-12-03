@@ -11,6 +11,15 @@ Data resets to the seed data on every restart or redeploy. See
 
 ![The dashboard at 1280px wide: the New order form in one row above the Orders table. Six seeded orders sorted by due date, each with a status badge (Completed, In Progress, Pending), a priority badge (High · 77, High · 75, Medium · 49, Low · 4, Low · 30, or a dash for the completed order) and buttons for the allowed status changes.](docs/screenshots/dashboard.png)
 
+<details>
+<summary>More screenshots: form validation, sorted by priority</summary>
+
+![The New order form after pressing Create order with every field empty. Each field has a red border and its own error message below it: "Enter a product name.", "Enter a quantity." and "Enter a due date." Keyboard focus is on the Product Name field.](docs/screenshots/form-validation.png)
+
+![The Orders table sorted by priority at 1280px wide. "Sort by" shows Priority, and the rows run from High · 77 and High · 75 through Medium · 49 to Low · 30 and Low · 4. The completed order, which has no priority, is last.](docs/screenshots/sorted-by-priority.png)
+
+</details>
+
 More detail: [API reference](docs/api.md) · [data model](docs/data-model.md) ·
 [deployment](docs/deploy.md) · [accessibility](docs/accessibility.md) ·
 [AI log](docs/ai-log.md)
