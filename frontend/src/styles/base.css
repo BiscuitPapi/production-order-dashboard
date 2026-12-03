@@ -1,0 +1,240 @@
+/*
+ * Design tokens and base styles. Imported once in main.ts.
+ * Colour pairs are checked for WCAG AA contrast in src/styles/contrast.test.ts,
+ * which reads the values from this file. Change a colour here and that test
+ * tells you if a pair drops below its minimum.
+ */
+
+:root {
+  /* Surfaces */
+  --color-bg: #f3f5f7;
+  --color-surface: #ffffff;
+  --color-surface-sunken: #eef1f4;
+  --color-row-hover: #f7f9fb;
+  --color-shell: #16324d;
+  --color-on-shell: #ffffff;
+
+  /* Text */
+  --color-text: #1b2430;
+  --color-text-muted: #56616e;
+
+  /* Lines. --color-border is decorative only; controls use --color-border-control. */
+  --color-border: #d5dbe2;
+  --color-border-control: #7a8592;
+
+  /* Accent: primary actions, links, focus */
+  --color-accent: #1f5ea8;
+  --color-accent-strong: #184c88;
+  --color-accent-tint: #eaf1fa;
+  --color-on-accent: #ffffff;
+  --color-focus: #1f5ea8;
+
+  /* Disabled */
+  --color-disabled-bg: #e7ebef;
+  --color-disabled-text: #56616e;
+
+  /* Danger */
+  --color-danger-text: #8c1c1c;
+  --color-danger-bg: #fdeeee;
+  --color-danger-border: #c2373a;
+
+  /* Status: text, background, mark (the shape before the text) */
+  --status-pending-text: #6a4a00;
+  --status-pending-bg: #fcf1d6;
+  --status-pending-mark: #a87500;
+  --status-progress-text: #123f73;
+  --status-progress-bg: #e3edf9;
+  --status-progress-mark: #1f5ea8;
+  --status-completed-text: #1b5530;
+  --status-completed-bg: #e2f1e6;
+  --status-completed-mark: #2f7a45;
+
+  /* Type: one system family, fixed rem scale (ratio 1.2) */
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+
+  /* Spacing (4px base) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  /* Shape */
+  --radius-control: 6px;
+  --radius-panel: 8px;
+  --control-height: 44px;
+  --focus-ring: 3px solid var(--color-focus);
+  --shadow-panel: 0 1px 2px rgb(22 50 77 / 6%), 0 2px 8px rgb(22 50 77 / 4%);
+
+  --transition-fast: 150ms ease-out;
+
+  color-scheme: light;
+  accent-color: var(--color-accent);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 100%; /* 16px unless the user changed it */
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+h1,
+h2 {
+  margin: 0;
+  line-height: 1.25;
+}
+
+h1 {
+  font-size: var(--text-xl);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--color-accent);
+  text-underline-offset: 0.2em;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: var(--color-accent-tint);
+  color: var(--color-text);
+}
+
+/* One visible focus style for every focusable element. */
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Hidden visually, still read by screen readers. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Shared panel and buttons */
+.panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+  padding: var(--space-4);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  min-width: var(--control-height);
+  padding: 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.btn-primary {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.btn-primary:hover {
+  background: var(--color-accent-strong);
+}
+
+.btn-secondary {
+  background: var(--color-surface);
+  color: var(--color-accent);
+  border-color: var(--color-border-control);
+}
+
+.btn-secondary:hover {
+  background: var(--color-accent-tint);
+  color: var(--color-accent-strong);
+  border-color: var(--color-accent);
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+/* Disabled (native) and busy (aria-disabled, keeps focus) look the same. */
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  background: var(--color-disabled-bg);
+  color: var(--color-disabled-text);
+  border-color: var(--color-disabled-bg);
+  cursor: not-allowed;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .btn:active {
+    transform: none;
+  }
+}
