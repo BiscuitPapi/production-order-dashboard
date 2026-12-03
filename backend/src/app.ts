@@ -10,10 +10,15 @@ import { createOrderService, type Clock } from './services/order.service.js';
 export interface AppOptions {
   /** Clock for timestamps and the "today" check on dueDate. Inject a fixed one in tests. */
   now?: Clock;
+  /** Folder with the built frontend (index.html) to serve. Not served when unset. */
+  staticDir?: string;
 }
 
 /** Builds the app on an open, migrated database. */
-export function createApp(db: Db, { now = () => new Date() }: AppOptions = {}): Express {
+export function createApp(
+  db: Db,
+  { now = () => new Date(), staticDir }: AppOptions = {},
+): Express {
   const repository = createOrderRepository(db);
   const service = createOrderService({ repository, clock: now });
   const orderController = createOrderController(service, now);
@@ -23,7 +28,13 @@ export function createApp(db: Db, { now = () => new Date() }: AppOptions = {}): 
   app.use(express.json());
   app.use('/api/health', healthRouter);
   app.use('/api/orders', createOrdersRouter(orderController));
+  // Unknown /api/* paths get the JSON 404 before static files are considered.
   app.use('/api', notFoundHandler);
+  if (staticDir !== undefined) {
+    // No SPA fallback: there is no client-side router, so other unknown paths
+    // get Express's default 404.
+    app.use(express.static(staticDir));
+  }
   app.use(errorHandler);
   return app;
 }
