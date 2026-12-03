@@ -69,6 +69,11 @@ Statuses: Pending, In Progress, Completed.
 - In Progress to Completed
 - Completed is final.
 - Anything else is rejected with 409 (the service raises a typed domain error).
+- A change to the same status (for example Pending to Pending) is rejected as an
+  invalid transition (409).
+
+### Default list order
+Orders are listed by `due_date` ascending, then `id` ascending, so pages are stable.
 
 ### Priority formula
 To be decided by the project owner. Do not choose weights without asking.
