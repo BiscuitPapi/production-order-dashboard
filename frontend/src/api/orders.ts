@@ -125,6 +125,13 @@ export function listOrders({ limit, offset, status, sort }: ListOrdersParams): P
   return request<OrderPage>(`/api/orders?${query.toString()}`);
 }
 
+/** JSON headers for a write, with the bearer token when there is one. */
+function writeHeaders(token: string | null): Record<string, string> {
+  return token === null
+    ? { 'Content-Type': 'application/json' }
+    : { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+}
+
 export interface NewOrderInput {
   productName: string;
   quantity: number;
@@ -132,20 +139,30 @@ export interface NewOrderInput {
   dueDate: string;
 }
 
-/** POST /api/orders. A 400 ApiError carries field problems in `details`. */
-export function createOrder(input: NewOrderInput): Promise<Order> {
+/**
+ * POST /api/orders. Needs a token: a 401 ApiError means it is missing, invalid or
+ * expired. A 400 ApiError carries field problems in `details`.
+ */
+export function createOrder(input: NewOrderInput, token: string | null): Promise<Order> {
   return request<Order>('/api/orders', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: writeHeaders(token),
     body: JSON.stringify(input),
   });
 }
 
-/** PATCH /api/orders/:id. A 409 ApiError means the transition is not allowed. */
-export function updateOrderStatus(id: number, status: OrderStatus): Promise<Order> {
+/**
+ * PATCH /api/orders/:id. Needs a token (401 otherwise). A 409 ApiError means the
+ * transition is not allowed.
+ */
+export function updateOrderStatus(
+  id: number,
+  status: OrderStatus,
+  token: string | null,
+): Promise<Order> {
   return request<Order>(`/api/orders/${id}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: writeHeaders(token),
     body: JSON.stringify({ status }),
   });
 }
