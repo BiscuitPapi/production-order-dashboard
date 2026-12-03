@@ -1,2 +1,5 @@
-# production-order-dashboard
-Production order dashboard for an ERP/MES module: view, create and update manufacturing orders. Vue 3 + Express + SQLite, with tests, CI and a rule-based priority score.
+# Production Order Dashboard
+
+ERP module to view, create and update manufacturing production orders (Vue 3 + Express + SQLite).
+
+Setup instructions coming soon.
