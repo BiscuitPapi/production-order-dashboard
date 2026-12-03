@@ -211,8 +211,12 @@ How the tests stay reliable:
 
 **CI** (`.github/workflows/ci.yml`) has two jobs, `backend` and `frontend`. Each
 runs `npm ci`, lint, test and build on every pull request and every push to
-`main`. A repository ruleset on `main` is configured to require a pull request
-and both checks before merging, and it blocks force pushes.
+`main`. A repository ruleset on `main` requires a pull request and both checks
+before merging, and it blocks force pushes. It has no bypass actors, so it
+applies to the owner too. The gate was tested on 2026-12-04 with a deliberately
+failing PR ([#27](https://github.com/BiscuitPapi/production-order-dashboard/pull/27),
+closed unmerged): with `backend` failing, GitHub reported the merge as
+`BLOCKED`.
 
 **Manual checks done so far:**
 - headless Chrome at 320, 375, 768 and 1280px: no sideways page scroll, all
