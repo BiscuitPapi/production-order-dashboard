@@ -1,0 +1,160 @@
+# Deploying to Render
+
+The app runs as **one Render web service**. Express serves the API under `/api`
+and the built Vue app (`frontend/dist`) from the same origin, so the frontend's
+relative `/api` URLs work without CORS or a proxy.
+
+Render facts below were checked against Render's docs on **2026-12-04**. Each
+one names its source page. Points the docs did not settle are marked
+**Not verified**.
+
+## Service settings
+
+Create a **Web Service** from the GitHub repo, then use:
+
+| Setting | Value |
+|---|---|
+| Runtime | Node |
+| Branch | `main` |
+| Root Directory | *(leave empty: repo root)* |
+| Build Command | `cd frontend && npm ci && npm run build && cd ../backend && npm ci && npm run build` |
+| Start Command | `cd backend && npm start` |
+| Instance Type | Free |
+| Health Check Path | `/api/health` |
+| Auto-Deploy | **After CI Checks Pass** |
+
+**Environment variables:**
+
+| Name | Value | Why |
+|---|---|---|
+| `STATIC_DIR` | `../frontend/dist` | Built frontend, relative to `backend/` (where the start command runs). |
+| `DATABASE_PATH` | `./data/orders.db` | SQLite file, relative to `backend/`. |
+| `SEED_ON_BOOT` | `true` | Seed sample orders when the database is empty. Only the exact string `true` enables it. |
+
+**Do not set these:**
+- **`PORT`.** Render sets it, and the server reads it. Render's default is `10000`.
+- **`NODE_ENV`.** Setting `NODE_ENV=production` during the build would make
+  `npm ci` skip devDependencies, and the build needs them (`typescript`,
+  `vite`, `vue-tsc`). Render sets `NODE_ENV=production` itself **at runtime
+  only**, which is fine.
+
+Notes on the settings:
+- **Root Directory.** Left empty, Render uses the repo root and runs the build
+  and start commands from there (render.com/docs/monorepo-support).
+- **Start command.** `npm start` runs the compiled build (`node dist/server.js`),
+  not `tsx`.
+- **Port binding.** A web service must bind to host `0.0.0.0`, on the port in
+  `PORT` (render.com/docs/web-services). `app.listen(port)` with no host binds
+  every interface, which covers this.
+- **Fail fast.** If `STATIC_DIR` has no `index.html`, the server exits with code 1
+  and says so: `Configuration error: STATIC_DIR "…" has no index.html. Build the
+  frontend first (cd frontend && npm run build).` A bad `PORT` also exits with a
+  clear message.
+
+## Node version
+
+Render picks the Node version in this order, highest first:
+1. the `NODE_VERSION` environment variable
+2. `.node-version` in the repo root
+3. `.nvmrc` in the repo root
+4. `engines.node` in `package.json` (render.com/docs/node-version)
+
+This repo has `.nvmrc` containing `24`, which CI also uses through
+`actions/setup-node`. The default for services created from 2026-10-21 is
+`24.22.1`.
+
+**Not verified:** Render's page documents exact versions, aliases and semver
+ranges, but doesn't say whether a bare major number like `24` is accepted.
+
+**Fallback:** check the first build log for the Node version it installed. If it
+isn't Node 24, add the environment variable `NODE_VERSION=24` in Render. It
+takes precedence over `.nvmrc`.
+
+## Health check
+
+With a Health Check Path set, Render calls it over HTTP. Without one, it uses
+a TCP check on the service's port. Our health route is
+`GET /api/health → 200 {"status":"ok"}`.
+
+What Render does with the result (render.com/docs/health-checks):
+- A check passes on any 2xx or 3xx within five seconds. A 4xx or 5xx fails.
+- During a deploy, traffic switches to the new instance only once it passes. If
+  that doesn't happen within 15 minutes, the deploy is cancelled and the previous
+  instance keeps serving.
+- A running instance that fails checks for 15 seconds stops getting traffic.
+  After 60 seconds, Render restarts it.
+
+**Not verified:** whether HTTP health check paths are available on Free instances.
+The health-checks and Free pages don't say.
+
+**Fallback:** if the Free plan doesn't offer a Health Check Path, leave it empty.
+Render then uses its default TCP check, which only confirms that the port is open.
+
+## Continuous deployment
+
+CI (`.github/workflows/ci.yml`) runs lint, test and build for both packages on
+every pull request and on every push to `main`.
+
+Set Auto-Deploy to **After CI Checks Pass** (render.com/docs/deploys):
+- Render deploys a new commit on `main` only after **all** of its CI checks pass.
+  GitHub checks count as passed when their conclusion is `success`, `neutral` or
+  `skipped`.
+- Render does **not** deploy a commit with **zero** checks or with **any**
+  failing check. A merge to `main` triggers the CI workflow, so merged commits
+  have checks.
+- The other options are **On Commit** (the default for new services) and **Off**.
+
+The flow is: PR → CI passes → merge to `main` → CI runs on `main` → Render
+builds and deploys.
+
+## Check it locally first
+
+From the repo root:
+
+```bash
+# Same build as Render
+cd frontend && npm ci && npm run build && cd ../backend && npm ci && npm run build
+
+# Same start as Render (PORT defaults to 3000 locally)
+STATIC_DIR=../frontend/dist DATABASE_PATH=/tmp/orders-deploy-check.db SEED_ON_BOOT=true npm start
+```
+
+Expected log:
+
+```
+Seeded 6 orders.
+Listening on port 3000 (API and /…/frontend/dist)
+```
+
+Then check:
+- `http://localhost:3000/` → the app
+- `/api/health` → `{"status":"ok"}`
+- `/api/nope` → JSON 404 `{"error":{"message":"Route not found"}}`
+- `/no-such-page` → Express's default 404. There is no SPA fallback, because
+  there is no client-side router.
+
+Afterwards, delete the scratch database:
+`rm -f /tmp/orders-deploy-check.db /tmp/orders-deploy-check.db-wal /tmp/orders-deploy-check.db-shm`.
+
+## Trade-offs of this setup
+
+- **The Free instance sleeps.** Render spins a Free web service down after
+  **15 minutes** without inbound traffic. The next request wakes it, which "takes
+  about one minute", and Render shows a loading page meanwhile. Each workspace
+  gets 750 free instance hours per month; when they run out, Free services are
+  suspended until the next month (render.com/docs/free).
+- **Data doesn't persist.** The filesystem is ephemeral. Changes, including
+  "local SQLite databases", are lost every time the service **redeploys,
+  restarts or spins down**, and Render "might restart a Free web service at any
+  time". Persistent disks exist only on paid services (render.com/docs/free,
+  render.com/docs/disks). With `SEED_ON_BOOT=true`, every fresh start gets the 6
+  sample orders again. Orders created in the demo disappear after a sleep or a
+  deploy.
+- **No authentication.** Anyone with the URL can create orders and change their
+  status. That's acceptable for a demo whose data resets anyway. JWT auth (#14)
+  would address it.
+- **Postgres is the production path.** A real deployment needs a managed database
+  instead of a local SQLite file. Only `backend/src/repositories/` touches the
+  database (routes → controllers → services → repository), so moving to
+  Postgres means a new repository implementation plus schema migrations. The
+  services, controllers and API stay as they are.
