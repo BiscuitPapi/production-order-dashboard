@@ -225,14 +225,4 @@ be filled in before the related PR is merged.
 
 **Output summary:** Claude planned first, then checked that zod 4.6.7 (no dependencies) typechecks with TypeScript 6.0.3 before installing it. It added zod schemas, one Express 5 error handler (400/404/409, generic logged 500), and controllers and routes over the unchanged service and repository, with `createApp(db, { now })`. It also added 50 supertest cases, docs/api.md, and the UTC "today" decision in CLAUDE.md and the README; lint, 90 tests and build pass, and the nine curl checks returned the expected statuses. A first test commit that slipped through with one failing assertion (a piped `tail` hid jest's exit code) was fixed and amended before any push.
 
-**What I did with it:** I decided two open questions before giving the prompt:
-reject due dates in the past (a past due date is most likely a typo), and keep
-GET /api/orders/:id. I chose UTC as the definition of "today" and had it recorded
-in CLAUDE.md and the README. I required zod to be checked against our TypeScript
-pin before it was installed. I reviewed the plan and accepted three choices
-Claude Code flagged: unknown query parameters are ignored, Express's default 413
-is kept for large bodies, and a wrong method returns 404 rather than 405 (noted
-as a known limitation). Claude Code reported that one commit had a failing test
-because piping through `tail` hid jest's exit code; it was fixed and amended
-before anything was pushed. [CHECK: I then ran lint, tests and build for both
-packages myself before pushing.]
+**What I did with it:** I decided two open questions before giving the prompt: reject due dates in the past (a past due date is most likely a typo), and keep GET /api/orders/:id. I chose UTC as the definition of "today" and had it recorded in CLAUDE.md and the README. I required zod to be checked against our TypeScript pin before it was installed. I reviewed the plan and accepted three choices Claude Code flagged: unknown query parameters are ignored, Express's default 413 is kept for large bodies, and a wrong method returns 404 rather than 405 (noted as a known limitation). Claude Code reported that one commit had a failing test because piping through `tail` hid jest's exit code; it was fixed and amended before anything was pushed. [CHECK: I then ran lint, tests and build for both packages myself before pushing.]
