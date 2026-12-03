@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { todayUtc } from '../domain/dates.js';
-import { ORDER_STATUSES } from '../domain/order.js';
+import { ORDER_SORTS, ORDER_STATUSES } from '../domain/order.js';
 import type { Clock } from '../services/order.service.js';
 
 export const MAX_PRODUCT_NAME_LENGTH = 100;
@@ -83,6 +83,9 @@ export const listQuerySchema = z.object({
     .pipe(z.number().int({ error: 'offset is too large' }).min(0))
     .default(0),
   status: statusSchema.optional(),
+  sort: z
+    .enum(ORDER_SORTS, { error: `sort must be one of: ${ORDER_SORTS.join(', ')}` })
+    .default('due'),
 });
 
 export type CreateOrderBody = z.infer<ReturnType<typeof createOrderBodySchema>>;

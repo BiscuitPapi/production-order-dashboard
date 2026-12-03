@@ -1,7 +1,11 @@
 import { InvalidTransitionError, NotFoundError } from '../src/domain/errors.js';
 import { ORDER_STATUSES, type Order, type OrderStatus } from '../src/domain/order.js';
 import type { NewOrderRecord, OrderRepository } from '../src/repositories/order.repository.js';
-import { createOrderService, type OrderService } from '../src/services/order.service.js';
+import {
+  byPriority,
+  createOrderService,
+  type OrderService,
+} from '../src/services/order.service.js';
 
 const CREATED = '2026-01-01T00:00:00.000Z';
 const NOW = new Date('2026-01-05T10:00:00.000Z');
@@ -16,6 +20,10 @@ function createFakeRepository(): OrderRepository {
       [...orders.values()]
         .filter((o) => status === undefined || o.status === status)
         .slice(offset, offset + limit),
+    findAllMatching: ({ status } = {}) =>
+      [...orders.values()]
+        .filter((o) => status === undefined || o.status === status)
+        .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.id - b.id),
     count: ({ status } = {}) =>
       [...orders.values()].filter((o) => status === undefined || o.status === status).length,
     findById: (id) => orders.get(id),
@@ -176,5 +184,34 @@ describe('order service', () => {
 
       expect(service.changeStatus(order.id, 'Completed').priority).toBeNull();
     });
+  });
+});
+
+describe('byPriority', () => {
+  const base = {
+    productName: 'Part',
+    quantity: 1,
+    status: 'Pending' as const,
+    createdAt: CREATED,
+    updatedAt: CREATED,
+  };
+  const order = (id: number, dueDate: string, score: number | null) => ({
+    ...base,
+    id,
+    dueDate,
+    priority: score === null ? null : { score, level: 'Low' as const },
+  });
+
+  it('sorts by score, then earlier due date, then id, with no priority last', () => {
+    const orders = [
+      order(1, '2026-01-10', null),
+      order(2, '2026-01-20', 30),
+      order(3, '2026-01-10', 30),
+      order(4, '2026-01-10', 30),
+      order(5, '2026-02-01', 80),
+      order(6, '2026-01-01', null),
+    ];
+
+    expect([...orders].sort(byPriority).map((o) => o.id)).toEqual([5, 3, 4, 2, 6, 1]);
   });
 });

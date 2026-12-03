@@ -23,6 +23,11 @@ export interface NewOrderInput {
   dueDate: string;
 }
 
+/** List orders: `due` (due date, then id) or `priority` (see services/priority.ts). */
+export const ORDER_SORTS = ['due', 'priority'] as const;
+
+export type OrderSort = (typeof ORDER_SORTS)[number];
+
 export const PRIORITY_LEVELS = ['High', 'Medium', 'Low'] as const;
 
 export type PriorityLevel = (typeof PRIORITY_LEVELS)[number];

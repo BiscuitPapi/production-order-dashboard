@@ -190,6 +190,8 @@ describe('GET /api/orders', () => {
     ['empty offset', 'offset=', 'offset'],
     ['unknown status', 'status=Done', 'status'],
     ['repeated status', 'status=Pending&status=Completed', 'status'],
+    ['unknown sort', 'sort=size', 'sort'],
+    ['empty sort', 'sort=', 'sort'],
   ])('returns 400 for %s', async (_case, query, path) => {
     const res = await request(app).get(`/api/orders?${query}`);
 
@@ -374,5 +376,97 @@ describe('priority on every order', () => {
       'Control panel enclosure': { score: 4, level: 'Low' },
       'Brass pipe fitting': { score: 30, level: 'Low' },
     });
+  });
+});
+
+describe('GET /api/orders?sort=', () => {
+  /** Seed orders by priority on the seed date: 77, 75, 49, 30, 4, then Completed. */
+  const BY_PRIORITY = [
+    'Hydraulic pump housing',
+    'Aluminium gearbox cover',
+    'Conveyor drive shaft',
+    'Brass pipe fitting',
+    'Control panel enclosure',
+    'Stainless steel valve body',
+  ];
+  const BY_DUE = [
+    'Stainless steel valve body',
+    'Hydraulic pump housing',
+    'Aluminium gearbox cover',
+    'Conveyor drive shaft',
+    'Control panel enclosure',
+    'Brass pipe fitting',
+  ];
+  const names = (body: { data: { productName: string }[] }) => body.data.map((o) => o.productName);
+
+  beforeEach(() => {
+    seedIfEmpty(db, NOW);
+  });
+
+  it('sorts by due date when sort is missing or due (unchanged)', async () => {
+    const missing = await request(app).get('/api/orders');
+    const due = await request(app).get('/api/orders?sort=due');
+
+    expect(names(missing.body)).toEqual(BY_DUE);
+    expect(due.body).toEqual(missing.body);
+  });
+
+  it('sorts by score, highest first, with Completed last', async () => {
+    const res = await request(app).get('/api/orders?sort=priority');
+
+    expect(res.status).toBe(200);
+    expect(names(res.body)).toEqual(BY_PRIORITY);
+    expect(res.body.data.map((o: { priority: { score: number } | null }) => o.priority?.score ?? null)).toEqual(
+      [77, 75, 49, 30, 4, null],
+    );
+    expect(res.body.meta).toEqual({ total: 6, limit: 20, offset: 0 });
+  });
+
+  it('sorts before paging, and meta is unchanged', async () => {
+    const res = await request(app).get('/api/orders?sort=priority&limit=2&offset=2');
+
+    expect(names(res.body)).toEqual(['Conveyor drive shaft', 'Brass pipe fitting']);
+    expect(res.body.meta).toEqual({ total: 6, limit: 2, offset: 2 });
+  });
+
+  it('walks every order exactly once across pages', async () => {
+    const pages = await Promise.all(
+      [0, 2, 4].map((offset) => request(app).get(`/api/orders?sort=priority&limit=2&offset=${offset}`)),
+    );
+
+    expect(pages.flatMap((page) => names(page.body))).toEqual(BY_PRIORITY);
+  });
+
+  it('combines with the status filter', async () => {
+    const res = await request(app).get('/api/orders?sort=priority&status=Pending');
+
+    expect(names(res.body)).toEqual([
+      'Aluminium gearbox cover',
+      'Brass pipe fitting',
+      'Control panel enclosure',
+    ]);
+    expect(res.body.meta.total).toBe(3);
+  });
+
+  it('breaks ties by the earlier due date, then id', async () => {
+    // Both overdue with quantity 1: score 70 each.
+    const later = insert('2026-06-14', 'Pending', 'Later overdue');
+    const earlier = insert('2026-06-01', 'Pending', 'Earlier overdue');
+    const sameDay = insert('2026-06-01', 'Pending', 'Same day, higher id');
+
+    const res = await request(app).get('/api/orders?sort=priority&status=Pending');
+    const ids = res.body.data.map((o: { id: number }) => o.id);
+
+    expect(ids.indexOf(earlier.id)).toBeLessThan(ids.indexOf(sameDay.id));
+    expect(ids.indexOf(sameDay.id)).toBeLessThan(ids.indexOf(later.id));
+  });
+
+  it('rejects an unknown sort with the allowed values', async () => {
+    const res = await request(app).get('/api/orders?sort=size');
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.details).toEqual([
+      { path: 'sort', message: 'sort must be one of: due, priority' },
+    ]);
   });
 });
