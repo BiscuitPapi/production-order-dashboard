@@ -674,4 +674,4 @@ Headless Chrome checks found two more bugs, both fixed: the page was 731px wide 
 320px, and the date input's calendar button had no focus ring. Lint, 186
 frontend tests and the build pass.
 
-**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
+**What I did with it:** **What I did with it:** I wanted the UI to look designed rather than basic, so I added a visual design pass before the accessibility work, using the Impeccable skill (v4.13.0, github.com/pbakaus/impeccable) for guidance only. I kept the earlier rule of not running its scripts or npx commands. I set the direction: a calm operations dashboard for managers who scan many orders, where readability and accessibility win over decoration, CSS only. I had the design done first so the contrast checks would measure the final colours. I reviewed the decisions Claude Code reported: focus moving to the other paging button at the first or last page, the create button keeping focus after a failed submit, and no skip link because there are only 4 tab stops before the table. VoiceOver is still pending for #13.
