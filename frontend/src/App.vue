@@ -1,6 +1,25 @@
+<script setup lang="ts">
+import OrderList from './components/OrderList.vue';
+</script>
+
 <template>
   <main>
     <h1>Production Order Dashboard</h1>
-    <p>Orders will appear here.</p>
+    <OrderList />
   </main>
 </template>
+
+<style>
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  color: #1f2328;
+}
+
+main {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+</style>
