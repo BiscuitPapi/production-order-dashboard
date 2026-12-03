@@ -60,9 +60,9 @@ const GATEWAY_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
 
 /**
  * Calls the API and returns the parsed JSON body. Every failure becomes an ApiError
- * with a message that is safe to show to the user.
+ * with a message that is safe to show to the user. Shared by every API module.
  */
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
