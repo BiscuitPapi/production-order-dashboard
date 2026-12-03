@@ -548,3 +548,130 @@ status, and confirmed /api/nope returns the JSON 404.
 > every checklist item on the issue is done.
 
 **Output summary:** Claude asked for the two placeholders (the health check was accepted; Auto-Deploy is After CI Checks Pass) and ran the approved edit to issue #7's SPA-fallback item. It confirmed with `npm audit --omit=dev` that all audit warnings are dev-only (0 in production dependencies), then added the live URL to the README and a "First deploy" section to docs/deploy.md. It recommended "Refs #7" until the first auto-deploy after CI is seen.
+
+## 2026-12-04: Accessibility and responsive pass, with a design pass (#8)
+
+**Prompt (verbatim):**
+
+> Issue #8: Accessibility and responsive pass. Plan mode first — show me the plan
+> before writing code.
+>
+> Small extra (separate docs commit): in docs/deploy.md, record that Auto-Deploy is
+> set to "After CI Checks Pass": merges to main deploy automatically once the
+> backend and frontend CI checks pass; no deploy if a check fails.
+>
+> Context: read CLAUDE.md, the issue checklist, and every frontend component, its
+> styles and tests before planning. No behaviour changes beyond the fixes listed
+> here. No new dependencies (CSS only; if you think an automated a11y test library
+> is worth it, propose it with a reason but don't install it).
+>
+> Branch: git checkout main && git pull, then feat/8-a11y-responsive.
+>
+> Step 0, before the accessibility work: a visual design pass.
+>
+> Use the Impeccable and taste skills for design guidance only. Do NOT run any
+> Impeccable scripts or npx commands (no `npx impeccable`, nothing under its
+> scripts folder); ask me if you think you need one. Tell me which skills and
+> versions you loaded.
+>
+> Direction: a calm, professional operations dashboard for production managers
+> who scan many orders quickly. Clear hierarchy, comfortable density, tabular
+> numbers for IDs/quantities/dates, distinct but restrained status styles, a
+> polished form, good empty/loading/error states. It must feel designed, not
+> like a template — but readability beats decoration. Where the skills'
+> advice conflicts with this brief or with accessibility (contrast, focus,
+> 44px targets, reduced motion), the brief and accessibility win.
+>
+> Constraints: CSS only, no UI library, no new dependencies (if you want a web
+> font, propose it with a reason first; system fonts are fine). No behaviour
+> changes. Keep all tests green.
+>
+> Process: first show me a short design direction (palette with hex values,
+> type scale, spacing, how each status looks, layout at 320 and 1280px) before
+> changing code. Then implement it as the first commits, and run the
+> accessibility steps below against the FINAL design. Contrast must be measured
+> on the final colours.
+>
+> AI log: record which skills were used (name, source repo, version) and that
+> their guidance shaped the design.
+>
+> Time cap: about 45 minutes for the design pass. If it runs over, stop and tell
+> me what's left.
+>
+> 1. Global stylesheet (src/styles/base.css or similar), imported once in main.ts:
+>    CSS custom properties for colours, spacing and radius; a system font stack;
+>    base font size of at least 16px; a visible :focus-visible outline used
+>    everywhere (at least 2px, at least 3:1 against its background); the
+>    .visually-hidden utility moved here if it's duplicated.
+> 2. Contrast: every text/background pair (body text, muted text, each status
+>    badge, error text and alert, buttons including disabled, links, focus ring)
+>    at least 4.5:1 for normal text and 3:1 for large text and UI boundaries.
+>    Compute each ratio with a small script (not by eye) and list them in the docs.
+>    Status must never be conveyed by colour alone (keep the text).
+> 3. Touch targets: buttons and inputs at least 44x44 CSS px.
+> 4. prefers-reduced-motion: disable any transitions or animations.
+> 5. Responsive: check 320, 375, 768 and 1280 px widths. The page itself never
+>    scrolls horizontally; the table scrolls inside its focusable region; the form
+>    stacks on narrow screens and sits in a sensible layout on wide ones.
+> 6. Structure: <html lang="en">, a meaningful <title>, one <h1>, an <h2> for the
+>    form and one for the orders list, landmarks (<main>, the existing pagination
+>    <nav>). Tell me if a skip link adds value on this one page; add it only if yes.
+> 7. Fix carried over from #5: when Next or Previous becomes disabled after a page
+>    change, focus must not drop to <body>. Move it to the other paging button or
+>    to the table region; tell me which and why. Add a test.
+> 8. Fix carried over from #5: when the dev proxy or a gateway answers 502/503/504
+>    (or a 500 with a non-JSON body), show "Can't reach the server. Check your
+>    connection and try again." instead of "unexpected response (HTTP 500)". A JSON
+>    500 from our API keeps its own message. Add API client tests.
+> 9. docs/accessibility.md: what was done, the contrast table with ratios, the
+>    widths checked, keyboard behaviour (tab order, focus after each action), and
+>    known gaps. VoiceOver is not done yet — list it as pending for #13, don't
+>    claim it.
+>
+> Tests: keep all existing tests green; add tests for 7 and 8, and any structural
+> checks that are cheap (lang, single h1, labels).
+>
+> If headless Chrome is available without installing anything, take screenshots
+> at the four widths and tell me where they are; otherwise skip that.
+>
+> Commits (small, conventional): base styles + tokens; contrast fixes; targets and
+> reduced motion; responsive layout; focus fix + test; friendly gateway errors +
+> tests; docs/accessibility.md; deploy.md auto-deploy note; AI log entry (my prompt
+> verbatim with the line "Drafted with Claude (chat) acting as reviewer; I reviewed
+> it before sending.", short summary, "What I did with it" left as a TODO). Run
+> lint/test/build without pipes. Start the backend (scratch DB, seeded) and
+> frontend dev server and give me the URL. Clean up only with rm -f on literal
+> paths. Do not push until I say "push".
+
+Drafted with Claude (chat) acting as reviewer; I reviewed it before sending.
+
+**Choices made when Claude Code asked (plan mode):**
+- Automated a11y check: add axe-core as a devDependency with a Vitest test (the
+  prompt said not to install one without approval; this was the approval).
+- Empty state: add the hint line "Create one with the New order form above."
+- Also fix the same focus drop on the Create button after a server error.
+
+**Skills used (guidance only, no scripts or npx run):**
+- **Impeccable** v4.13.0, from github.com/pbakaus/impeccable (Apache-2.0). Claude
+  Code read its SKILL.md and the operate-mode, operate and craft-floor references.
+  Their guidance shaped the design: one system sans with a fixed 1.2 type scale, a
+  restrained palette with a coloured app bar, standard state colours, motion only
+  for state changes, tabular numbers, no side-stripe accents or glyph icons, and
+  one signature detail (status marks that differ by shape).
+- **taste**: not available. No skill by that name was installed, so nothing was
+  loaded for it.
+
+**Output summary:** Claude proposed a design direction (palette with measured
+ratios, type scale, spacing, status styles, layouts at 320 and 1280px) and a plan,
+then built it as token-based CSS. It added the following:
+- a contrast test that reads the colours from base.css
+- CSS checks for 44px targets and reduced motion
+- the two focus fixes from #5 (paging and Create) and the gateway-error message, each with tests
+- axe and structure tests
+- docs/accessibility.md
+
+Headless Chrome checks found two more bugs, both fixed: the page was 731px wide at
+320px, and the date input's calendar button had no focus ring. Lint, 186
+frontend tests and the build pass.
+
+**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
