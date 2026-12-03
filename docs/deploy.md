@@ -5,8 +5,9 @@ and the built Vue app (`frontend/dist`) from the same origin, so the frontend's
 relative `/api` URLs work without CORS or a proxy.
 
 Render facts below were checked against Render's docs on **2026-12-04**. Each
-one names its source page. Points the docs did not settle are marked
-**Not verified**.
+one names its source page. Two points the docs did not settle (a bare `24` in
+`.nvmrc`, and HTTP health checks on Free) were settled by the
+[first deploy](#first-deploy-2026-12-04).
 
 ## Service settings
 
@@ -63,12 +64,13 @@ This repo has `.nvmrc` containing `24`, which CI also uses through
 `actions/setup-node`. The default for services created from 2026-10-21 is
 `24.22.1`.
 
-**Not verified:** Render's page documents exact versions, aliases and semver
-ranges, but doesn't say whether a bare major number like `24` is accepted.
+Render's page doesn't say whether a bare major number like `24` is accepted.
+**The first deploy settled it:** Render selected Node 24.23.0 from `.nvmrc`, so
+`NODE_VERSION` isn't needed (see [First deploy](#first-deploy-2026-12-04)).
 
-**Fallback:** check the first build log for the Node version it installed. If it
-isn't Node 24, add the environment variable `NODE_VERSION=24` in Render. It
-takes precedence over `.nvmrc`.
+**Fallback,** if a later build log shows a different major version: add the
+environment variable `NODE_VERSION=24` in Render. It takes precedence over
+`.nvmrc`.
 
 ## Health check
 
@@ -84,11 +86,13 @@ What Render does with the result (render.com/docs/health-checks):
 - A running instance that fails checks for 15 seconds stops getting traffic.
   After 60 seconds, Render restarts it.
 
-**Not verified:** whether HTTP health check paths are available on Free instances.
-The health-checks and Free pages don't say.
+The health-checks and Free pages don't say whether HTTP health check paths are
+available on Free instances. **The first deploy settled it:** Render accepted
+`/api/health` on the free instance (see [First deploy](#first-deploy-2026-12-04)).
 
-**Fallback:** if the Free plan doesn't offer a Health Check Path, leave it empty.
-Render then uses its default TCP check, which only confirms that the port is open.
+**Fallback,** if the Free plan ever stops offering a Health Check Path: leave it
+empty. Render then uses its default TCP check, which only confirms that the port
+is open.
 
 ## Continuous deployment
 
@@ -106,6 +110,31 @@ Set Auto-Deploy to **After CI Checks Pass** (render.com/docs/deploys):
 
 The flow is: PR → CI passes → merge to `main` → CI runs on `main` → Render
 builds and deploys.
+
+## First deploy (2026-12-04)
+
+The owner created the Render service by hand from the settings above. These facts
+come from the first build and deploy:
+
+- **Node version:** Render selected Node **24.23.0** from `.nvmrc`. The bare `24`
+  was accepted, so `NODE_VERSION` isn't needed.
+- **better-sqlite3:** installed with no compile step.
+- **Startup:** the log showed `Seeded 6 orders.`, and the service served the API
+  and the frontend on Render's port.
+- **Health check:** Health Check Path `/api/health` was accepted on the free
+  instance.
+- **Auto-Deploy:** set to **After CI Checks Pass**. The first merge to `main` after
+  the service was created is the first real test of it.
+- **npm audit warnings:** `npm ci` reported 5 moderate warnings in `frontend/` and
+  18 in `backend/`. All of them are in **devDependencies**:
+  - frontend: the `@vue/test-utils` tree, through `js-beautify`, `editorconfig`,
+    `glob` and `minimatch`
+  - backend: the `jest` tree, through `@jest/*`, `babel-plugin-istanbul`,
+    `test-exclude`, `glob` and `minimatch`
+
+  `npm audit --omit=dev` reports **0 vulnerabilities** in both packages, so none
+  of them ship in the running app. `npm audit fix` wasn't run, because the
+  suggested fix needs `--force` and a breaking jest change.
 
 ## Check it locally first
 
