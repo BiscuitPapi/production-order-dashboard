@@ -14,6 +14,13 @@ open. Target: WCAG 2.1 AA. Issue #8.
 - **Status is never colour alone.** Each badge shows the status as text. A
   CSS-drawn mark before the text also differs by shape: a hollow ring for
   Pending, a half-filled ring for In Progress and a filled dot for Completed.
+- **Priority (#9) is never colour alone either.** The badge always writes out
+  the level and score, e.g. "High · 77". Emphasis adds to it without a new hue,
+  so it can't be confused with the status colours: High is filled, Medium is
+  outlined, Low is plain muted text. Screen readers hear "High priority, score
+  77" instead of the visible text with its middle dot. Completed orders show
+  "—" with visually hidden "No priority". The score is a rule-based heuristic
+  (docs/api.md, Priority).
 - **Targets:** buttons and inputs are at least 44×44 CSS px.
 - **Reduced motion:** with `prefers-reduced-motion: reduce`, every transition
   and animation is turned off, including the 1px press nudge on buttons.
@@ -70,6 +77,12 @@ To regenerate the list: `cd frontend && npx vitest run src/styles/contrast.test.
 | In Progress badge mark and border | `#1f5ea8` | `#e3edf9` | 5.50:1 | 3 |
 | Completed badge text | `#1b5530` | `#e2f1e6` | 7.52:1 | 4.5 |
 | Completed badge mark and border | `#2f7a45` | `#e2f1e6` | 4.50:1 | 3 |
+| High priority text | `#ffffff` | `#16324d` | 13.15:1 | 4.5 |
+| Medium priority text | `#1b2430` | `#ffffff` | 15.65:1 | 4.5 |
+| Medium priority border | `#7a8592` | `#ffffff` | 3.75:1 | 3 |
+| Low priority text on panel | `#56616e` | `#ffffff` | 6.30:1 | 4.5 |
+| Low priority text on hovered row | `#56616e` | `#f7f9fb` | 5.97:1 | 4.5 |
+| High priority badge edge on panel | `#16324d` | `#ffffff` | 13.15:1 | 3 |
 | Focus ring on panel | `#1f5ea8` | `#ffffff` | 6.51:1 | 3 |
 | Focus ring on page | `#1f5ea8` | `#f3f5f7` | 5.96:1 | 3 |
 | Focus ring on table header | `#1f5ea8` | `#eef1f4` | 5.74:1 | 3 |

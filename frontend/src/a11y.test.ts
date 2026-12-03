@@ -18,9 +18,34 @@ let wrapper: VueWrapper | undefined;
 const page = new DOMParser().parseFromString(indexHtml, 'text/html');
 
 const ROWS = [
-  makeOrder({ id: 1, productName: 'Valve body', status: 'Completed', dueDate: '2026-12-10' }),
-  makeOrder({ id: 2, productName: 'Pump housing', status: 'In Progress', dueDate: '2026-12-11' }),
-  makeOrder({ id: 3, productName: 'Gearbox cover', status: 'Pending', dueDate: '2026-12-12' }),
+  makeOrder({
+    id: 1,
+    productName: 'Valve body',
+    status: 'Completed',
+    dueDate: '2026-12-10',
+    priority: null,
+  }),
+  makeOrder({
+    id: 2,
+    productName: 'Pump housing',
+    status: 'In Progress',
+    dueDate: '2026-12-11',
+    priority: { score: 77, level: 'High' },
+  }),
+  makeOrder({
+    id: 3,
+    productName: 'Gearbox cover',
+    status: 'Pending',
+    dueDate: '2026-12-12',
+    priority: { score: 49, level: 'Medium' },
+  }),
+  makeOrder({
+    id: 4,
+    productName: 'Pipe fitting',
+    status: 'Pending',
+    dueDate: '2027-02-01',
+    priority: { score: 30, level: 'Low' },
+  }),
 ];
 
 beforeEach(() => {
@@ -66,8 +91,8 @@ async function allViolations(): Promise<string[]> {
 }
 
 describe('axe: no serious or critical violations', () => {
-  it('with orders in every status', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 3)));
+  it('with orders in every status and priority level', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 4)));
     await mountApp();
 
     expect(await seriousViolations()).toEqual([]);
@@ -89,7 +114,7 @@ describe('axe: no serious or critical violations', () => {
   });
 
   it('with field errors in the form', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 3)));
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 4)));
     const w = await mountApp();
 
     await w.get('form').trigger('submit');
@@ -100,7 +125,7 @@ describe('axe: no serious or critical violations', () => {
   });
 
   it('with orders: no violations of any impact', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 3)));
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 4)));
     await mountApp();
 
     expect(await allViolations()).toEqual([]);
@@ -117,7 +142,7 @@ describe('page structure', () => {
   });
 
   it('has one h1, an h2 for the form and the list, and the landmarks', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 3)));
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 4)));
     await mountApp();
 
     expect([...document.querySelectorAll('h1')].map((h) => h.textContent?.trim())).toEqual([
@@ -133,7 +158,7 @@ describe('page structure', () => {
   });
 
   it('gives every input a visible label', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 3)));
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 4)));
     await mountApp();
 
     const inputs = [...document.querySelectorAll('input')];
@@ -146,7 +171,7 @@ describe('page structure', () => {
   });
 
   it('makes the scrollable table region focusable and named', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 3)));
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 4)));
     await mountApp();
 
     const region = document.querySelector('.table-scroll');

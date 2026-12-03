@@ -4,6 +4,7 @@ import { allowedTransitions } from '../domain/transitions';
 import { useOrdersStore } from '../stores/orders';
 import type { Order, OrderStatus } from '../types/order';
 import { formatDueDate } from '../utils/date';
+import PriorityBadge from './PriorityBadge.vue';
 import StatusBadge from './StatusBadge.vue';
 
 const store = useOrdersStore();
@@ -200,6 +201,9 @@ onMounted(() => {
                 Status
               </th>
               <th scope="col">
+                Priority
+              </th>
+              <th scope="col">
                 Due Date
               </th>
               <th scope="col">
@@ -225,6 +229,9 @@ onMounted(() => {
                 data-test="status-cell"
               >
                 <StatusBadge :status="order.status" />
+              </td>
+              <td>
+                <PriorityBadge :priority="order.priority" />
               </td>
               <td>
                 <time

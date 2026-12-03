@@ -84,8 +84,22 @@ describe('OrderList', () => {
 
   it('renders a semantic table with status text and machine-readable due dates', async () => {
     const orders = [
-      makeOrder({ id: 7, productName: 'Gear housing', quantity: 12, status: 'In Progress', dueDate: '2026-12-31' }),
-      makeOrder({ id: 9, productName: 'Drive shaft', quantity: 40, status: 'Completed', dueDate: '2027-01-05' }),
+      makeOrder({
+        id: 7,
+        productName: 'Gear housing',
+        quantity: 12,
+        status: 'In Progress',
+        dueDate: '2026-12-31',
+        priority: { score: 77, level: 'High' },
+      }),
+      makeOrder({
+        id: 9,
+        productName: 'Drive shaft',
+        quantity: 40,
+        status: 'Completed',
+        dueDate: '2027-01-05',
+        priority: null,
+      }),
     ];
     fetchMock.mockResolvedValue(jsonResponse(makePage(orders, 2)));
 
@@ -97,13 +111,20 @@ describe('OrderList', () => {
       'Product Name',
       'Quantity',
       'Status',
+      'Priority',
       'Due Date',
       'Actions',
     ]);
 
     const cells = w.findAll('tbody tr')[0]?.findAll('td').map((td) => td.text());
-    expect(cells?.slice(0, 5)).toEqual(['7', 'Gear housing', '12', 'In Progress', '31 Dec 2026']);
+    expect(cells?.slice(0, 4)).toEqual(['7', 'Gear housing', '12', 'In Progress']);
+    expect(cells?.[5]).toBe('31 Dec 2026');
     expect(w.findAll('tbody tr')[1]?.text()).toContain('Completed');
+
+    const priorities = w.findAll('[data-test="priority"]');
+    expect(priorities[0]?.get('[aria-hidden="true"]').text().replace(/\s+/g, ' ')).toBe('High · 77');
+    expect(priorities[0]?.get('.visually-hidden').text()).toBe('High priority, score 77');
+    expect(priorities[1]?.get('.visually-hidden').text()).toBe('No priority');
 
     const time = w.get('tbody time');
     expect(time.attributes('datetime')).toBe('2026-12-31');
@@ -299,7 +320,12 @@ describe('OrderList pagination focus', () => {
 describe('OrderList status buttons', () => {
   const pending = makeOrder({ id: 4, productName: 'Conveyor drive shaft', status: 'Pending' });
   const inProgress = makeOrder({ id: 5, productName: 'Hydraulic pump housing', status: 'In Progress' });
-  const completed = makeOrder({ id: 6, productName: 'Valve body', status: 'Completed' });
+  const completed = makeOrder({
+    id: 6,
+    productName: 'Valve body',
+    status: 'Completed',
+    priority: null,
+  });
   const rows = [pending, inProgress, completed];
 
   async function mountWithRows(): Promise<VueWrapper> {
@@ -347,7 +373,7 @@ describe('OrderList status buttons', () => {
     const w = await mountWithRows();
 
     expect(row(w, 6).findAll('button')).toHaveLength(0);
-    const actionsCell = row(w, 6).findAll('td')[5];
+    const actionsCell = row(w, 6).findAll('td')[6];
     expect(actionsCell?.get('[aria-hidden="true"]').text()).toBe('—');
     expect(actionsCell?.get('.visually-hidden').text()).toBe('No actions');
   });
