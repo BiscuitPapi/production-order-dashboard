@@ -5,7 +5,7 @@ production orders. Vue 3 frontend, Express 5 API, SQLite.
 
 **Live demo:** https://production-order-dashboard.onrender.com
 
-**Demo login:** <demo username / password — filled in by Fahmi>. Viewing
+**Demo login:** username `admin`, password `testAdmin123`. Viewing
 orders needs no login; creating orders and changing status do.
 
 The free instance sleeps when idle, so the first load can take about a minute.
@@ -427,5 +427,3 @@ doesn't include the separate practice run.
 What was cut:
 - **Demo video:** optional in the brief. The live URL and screenshots are
   provided instead.
-- **JWT authentication** (#14, a stretch goal). Without it, anyone with the URL
-  can change orders.
