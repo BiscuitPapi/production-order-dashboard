@@ -52,6 +52,16 @@ Errors: { error: { message, details? } }. Status codes: 201, 400, 404, 409, 500.
 Node 24 LTS: a supported LTS release and Render's default per its docs
 (render.com/docs/node-version: 24.22.1 for services created from 2026-10-21).
 
+### Dependency pins
+- TypeScript `~6.0.3` (backend and frontend). TypeScript 7 is the latest, but
+  typescript-eslint 8.x supports `>=4.8.4 <6.1.0` and ts-jest 29.x supports
+  `>=4.3 <7`. Lift the pin once both support TS 7.
+- `@types/node` `^24`, to match the Node 24 runtime rather than the latest types.
+- Everything else uses normal `^` ranges.
+- Backend tests: ts-jest runs with `isolatedModules` (needed for `nodenext`), so it
+  only transpiles. `npm run build` runs `tsc --noEmit` over src and tests first so
+  test type errors still fail CI.
+
 ### Order status transitions
 Statuses: Pending, In Progress, Completed.
 - Pending to In Progress
