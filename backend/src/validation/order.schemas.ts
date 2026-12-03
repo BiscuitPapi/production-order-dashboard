@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { todayUtc } from '../domain/dates.js';
 import { ORDER_STATUSES } from '../domain/order.js';
 import type { Clock } from '../services/order.service.js';
 
@@ -15,11 +16,6 @@ function isCalendarDate(value: string): boolean {
   const day = Number(value.slice(8, 10));
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.toISOString().slice(0, 10) === value;
-}
-
-/** Today's date (YYYY-MM-DD) in UTC, by the given clock. */
-export function todayUtc(now: Clock): string {
-  return now().toISOString().slice(0, 10);
 }
 
 const statusSchema = z.enum(ORDER_STATUSES, {
