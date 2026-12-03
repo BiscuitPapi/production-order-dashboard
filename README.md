@@ -227,7 +227,8 @@ closed unmerged): with `backend` failing, GitHub reported the merge as
   status, and the JSON 404 (#7)
 - these setup steps on a fresh clone (#10)
 
-**Pending:** a VoiceOver walkthrough (#13).
+**VoiceOver:** tested on 2026-12-04 with VoiceOver on macOS in Chrome on the
+local build; no issues found ([results](docs/accessibility.md#screen-reader-voiceover), #13).
 
 ## Scalability
 
@@ -368,8 +369,9 @@ Today, many production teams keep track of orders by hand: in WhatsApp chats, te
   change, so it hasn't been applied.
 - **After "Try again" succeeds, keyboard focus drops** to the page
   ([accessibility](docs/accessibility.md#known-gaps)).
-- **Not tested yet:** VoiceOver and other screen readers (pending, #13), Windows
-  forced-colours mode, and browsers other than Chrome.
+- **Not tested yet:** screen readers other than VoiceOver (NVDA, JAWS), Windows
+  forced-colours mode, and browsers other than Chrome. VoiceOver was tested in
+  #13 ([results](docs/accessibility.md#screen-reader-voiceover)).
 
 ## How this was built
 
@@ -379,5 +381,12 @@ This repository was then rebuilt from scratch as the real submission: no code wa
 copied across, so the commit history, timestamps and AI Usage Log reflect this run
 only.
 
-Time spent on this repository: about 5 hours of focused work between 3 December 2026
-and 4 December 2026 estimated from commit timestamps and my own time log.
+About 6 hours of active work over two sessions (3 Dec morning; 3 Dec night to
+4 Dec early morning), estimated from commit timestamps plus planning time. This
+doesn't include the separate practice run.
+
+What was cut:
+- **Demo video:** optional in the brief. The live URL and screenshots are
+  provided instead.
+- **JWT authentication** (#14, a stretch goal). Without it, anyone with the URL
+  can change orders.
