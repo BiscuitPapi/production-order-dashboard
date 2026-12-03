@@ -9,6 +9,8 @@ import StatusBadge from './StatusBadge.vue';
 const store = useOrdersStore();
 
 const tableScroll = ref<HTMLElement | null>(null);
+const previousButton = ref<HTMLButtonElement | null>(null);
+const nextButton = ref<HTMLButtonElement | null>(null);
 
 /** Button text for a move to each status. */
 const ACTION_LABELS: Record<OrderStatus, string> = {
@@ -65,12 +67,38 @@ function retry(): void {
   void store.fetchOrders();
 }
 
+/**
+ * Previous/Next stay enabled while a page loads (aria-disabled plus this guard), so
+ * the pressed button keeps focus. They are only truly disabled at the first or last
+ * page. If the pressed button becomes disabled that way, focus moves to the other
+ * paging button: it is next to the one just pressed and its action is reversible.
+ * If both are disabled, focus goes to the table region. Focus the user moved
+ * elsewhere during the load is left alone.
+ */
+async function goToPage(page: number, pressed: HTMLButtonElement | null): Promise<void> {
+  if (isLoading.value) {
+    return;
+  }
+  const pressedHadFocus = pressed !== null && document.activeElement === pressed;
+  await store.fetchOrders(page);
+  await nextTick();
+  if (!pressedHadFocus || !pressed.disabled) {
+    return;
+  }
+  const active = document.activeElement;
+  if (active !== pressed && active !== null && active !== document.body) {
+    return;
+  }
+  const other = pressed === previousButton.value ? nextButton.value : previousButton.value;
+  (other && !other.disabled ? other : tableScroll.value)?.focus();
+}
+
 function goToPrevious(): void {
-  void store.fetchOrders(store.currentPage - 1);
+  void goToPage(store.currentPage - 1, previousButton.value);
 }
 
 function goToNext(): void {
-  void store.fetchOrders(store.currentPage + 1);
+  void goToPage(store.currentPage + 1, nextButton.value);
 }
 
 onMounted(() => {
@@ -240,17 +268,21 @@ onMounted(() => {
         </p>
         <div class="pagination__buttons">
           <button
+            ref="previousButton"
             type="button"
             class="btn btn-secondary"
-            :disabled="!store.hasPrevious || isLoading"
+            :disabled="!store.hasPrevious"
+            :aria-disabled="isLoading ? 'true' : undefined"
             @click="goToPrevious"
           >
             Previous
           </button>
           <button
+            ref="nextButton"
             type="button"
             class="btn btn-secondary"
-            :disabled="!store.hasNext || isLoading"
+            :disabled="!store.hasNext"
+            :aria-disabled="isLoading ? 'true' : undefined"
             @click="goToNext"
           >
             Next
