@@ -24,3 +24,33 @@ export function formatDueDate(value: string): string {
   }
   return `${Number(day)} ${monthName} ${year}`;
 }
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+/**
+ * Today's date (YYYY-MM-DD) in the user's local timezone. Uses the local
+ * getFullYear/getMonth/getDate; toISOString would give the UTC date, which is a
+ * day off near midnight in most timezones.
+ */
+export function localToday(now: Date = new Date()): string {
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+}
+
+/** True if a string is YYYY-MM-DD and names a real calendar day (2026-02-30 is not). */
+export function isCalendarDate(value: string): boolean {
+  const match = DATE_PATTERN.exec(value);
+  if (match === null) {
+    return false;
+  }
+  const [, year, month, day] = match.map(Number);
+  if (year === undefined || month === undefined || day === undefined) {
+    return false;
+  }
+  if (month < 1 || month > 12 || day < 1) {
+    return false;
+  }
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return day <= daysInMonth;
+}
