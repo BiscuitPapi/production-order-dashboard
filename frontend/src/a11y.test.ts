@@ -136,6 +136,50 @@ describe('axe: no serious or critical violations', () => {
     expect(await seriousViolations()).toEqual([]);
   });
 
+  it('signed out (sign-in prompt and hint, no status buttons)', async () => {
+    sessionStorage.clear();
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 4)));
+    await mountApp();
+
+    expect(document.querySelector('[data-test="signed-out-prompt"]')).not.toBeNull();
+    expect(await allViolations()).toEqual([]);
+  });
+
+  it('with the sign-in form showing field errors', async () => {
+    sessionStorage.clear();
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 4)));
+    const w = await mountApp();
+    await w.get('[data-test="signed-out-prompt"] button').trigger('click');
+    await flushPromises();
+
+    await w.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(2);
+    expect(await allViolations()).toEqual([]);
+  });
+
+  it('after a failed sign-in (alert linked to the fields)', async () => {
+    sessionStorage.clear();
+    fetchMock.mockResolvedValueOnce(jsonResponse(makePage(ROWS, 4)));
+    const w = await mountApp();
+    await w.get('[data-test="signed-out-prompt"] button').trigger('click');
+    await flushPromises();
+    await w.get('#sign-in-username').setValue('test-user');
+    await w.get('#sign-in-password').setValue('wrong');
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ error: { message: 'Invalid username or password' } }, 401),
+    );
+
+    await w.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(document.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
+      'Invalid username or password',
+    );
+    expect(await allViolations()).toEqual([]);
+  });
+
   it('with orders: no violations of any impact', async () => {
     fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 4)));
     await mountApp();
@@ -175,6 +219,22 @@ describe('page structure', () => {
 
     const inputs = [...document.querySelectorAll('input')];
     expect(inputs).toHaveLength(3);
+    for (const input of inputs) {
+      const label = document.querySelector(`label[for="${input.id}"]`);
+      expect(label?.textContent?.trim(), `label for #${input.id}`).toBeTruthy();
+      expect(label?.classList.contains('visually-hidden')).toBe(false);
+    }
+  });
+
+  it('gives the sign-in inputs visible labels', async () => {
+    sessionStorage.clear();
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 4)));
+    const w = await mountApp();
+    await w.get('[data-test="signed-out-prompt"] button').trigger('click');
+    await flushPromises();
+
+    const inputs = [...document.querySelectorAll('input')];
+    expect(inputs.map((input) => input.id)).toEqual(['sign-in-username', 'sign-in-password']);
     for (const input of inputs) {
       const label = document.querySelector(`label[for="${input.id}"]`);
       expect(label?.textContent?.trim(), `label for #${input.id}`).toBeTruthy();
