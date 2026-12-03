@@ -293,13 +293,14 @@ of its scripts were run.
 | 2026-12-04 | #8 | Design pass, then accessibility and small screens | [Accessibility](docs/ai-log.md#2026-12-04-accessibility-and-responsive-pass-with-a-design-pass-8) |
 | 2026-12-04 | #9 | Priority score: formula, API sort, badge | [Priority](docs/ai-log.md#2026-12-04-priority-score-9) |
 | 2026-12-04 | #10, #11 | This README | [README](docs/ai-log.md#2026-12-04-readme-10-11) |
+| 2026-12-04 | #12 | Stakeholder paragraph (written by me) | [Stakeholder summary](docs/ai-log.md#2026-12-04-stakeholder-summary-12) |
 
 The verbatim prompts, the output summaries, and my "What I did with it" notes are
 in [docs/ai-log.md](docs/ai-log.md).
 
 ## Stakeholder summary
 
-TODO (Fahmi): written in my own words, issue #12
+Today, many production teams keep track of orders by hand: in WhatsApp chats, text messages or spreadsheets. That works when there are only a few orders, but it gets harder to keep track and more tedious as the list grows, and late or stuck orders are easy to miss. This dashboard puts every order in one organized, clean place where managers can see what's due, add new orders and move each one through its stages without mistakes. It also sorts orders by importance, so the most urgent work rises to the top instead of someone having to work that out by hand every morning. This supports SuDu AI's goal of automating 80% of routine operations: the next steps would be checks that run on a schedule, such as flagging late orders automatically, and handling many orders at once instead of one by one, so managers spend less time on routine tracking and more time solving real problems.
 
 ## Assumptions
 
