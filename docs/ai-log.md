@@ -402,3 +402,93 @@ Drafted with Claude (chat) acting as reviewer; I reviewed it before sending.
 **Output summary:** Claude added createOrder/updateOrderStatus to the API client, frontend transition rules, and store actions (background refetch after a create or 409, saving ids, a success/error notice). It also added localToday and isCalendarDate helpers, a create form (submit-time validation mirroring the server, linked field errors, focus on the first invalid field, server 400 mapping, no double submits, a polite announcement) and an Actions column whose clicks move focus to the row's status cell, as the owner decided. Lint, 126 tests and build pass; switching localToday to toISOString made 4 timezone tests fail (exit 1) before it was reverted.
 
 **What I did with it:** I set the design before building: an Actions column that offers only valid status moves, reloading the current page after a create (the list is sorted by due date, so the new order may land on another page), updating the row in place after a status change, and reloading after a 409. I reviewed the plan and changed one decision: Claude Code proposed moving focus to "Complete" after "Start", but Completed is final, so a quick double Enter could complete an order by accident. I had focus move to the row's status cell instead, with one Tab reaching the next button. I also asked for proof that the timezone tests catch a toISOString bug by breaking the helper temporarily. [CHECK: I tested it in the browser: empty and invalid form submits, creating an order, keyboard-only status changes, and a button read by VoiceOver.]
+
+## 2026-12-04: Deploy to Render as one web service (#7)
+
+**Prompt (verbatim):**
+
+> Issue #7: Deploy to Render as one web service. Plan mode first — show me the
+> plan before writing code.
+>
+> Context: read CLAUDE.md, backend/src/app.ts, server.ts, db/database.ts,
+> db/seed.ts, backend/package.json and frontend/package.json first. Reuse
+> seedIfEmpty; do not change API behaviour. No new dependencies.
+>
+> Before planning, check the current Render docs (Node web services, free tier,
+> Node version selection, health checks, auto-deploy "After CI Checks Pass") and
+> tell me anything that differs from this prompt, with the page you read. Say what
+> you could not verify.
+>
+> Branch: git checkout main && git pull, then feat/7-deploy.
+>
+> Code:
+> 1. createApp(db, { now, staticDir }): when staticDir is set, serve it with
+>    express.static AFTER the API routes and AFTER app.use('/api', notFoundHandler),
+>    so unknown /api/* still returns the JSON 404. No SPA fallback (no router).
+> 2. server.ts reads config from env in one small, tested function (e.g.
+>    src/config.ts readConfig(env)): PORT (default 3000), DATABASE_PATH (default
+>    ./data/orders.db), STATIC_DIR (optional), SEED_ON_BOOT ('true' enables;
+>    anything else off). Fail fast with a clear message if STATIC_DIR is set but
+>    has no index.html.
+> 3. On start: open db, migrate, seedIfEmpty only when SEED_ON_BOOT is true, log
+>    how many orders were seeded, then listen. Confirm the start script runs the
+>    compiled build (node dist/...), not tsx.
+> 4. Confirm the backend build output and frontend dist paths line up with
+>    STATIC_DIR=../frontend/dist when started from backend/.
+>
+> Tests (supertest, in-memory DB, a tiny committed fixture dir with index.html):
+> - / serves index.html when staticDir is set; not served when unset
+> - /api/orders still works and /api/nope still returns the JSON 404 with
+>   staticDir set
+> - readConfig: defaults, SEED_ON_BOOT parsing, missing index.html fails fast
+>
+> Docs: docs/deploy.md with the exact Render settings below, the CD setup, and the
+> trade-offs: free instance sleeps after idle and takes time to wake; filesystem
+> is ephemeral so SQLite data resets on redeploy/restart/sleep and is reseeded;
+> no auth, so anyone with the URL can change orders (data resets anyway; JWT in
+> #14 would address it); Postgres is the production path and the repository layer
+> is the seam. Only state Render facts you verified, with the date checked.
+>
+> Render settings to document (correct them if the docs say otherwise):
+> - Root directory: (repo root)
+> - Build: cd frontend && npm ci && npm run build && cd ../backend && npm ci && npm run build
+> - Start: cd backend && npm start
+> - Health check path: /api/health
+> - Env: STATIC_DIR=../frontend/dist, DATABASE_PATH=./data/orders.db, SEED_ON_BOOT=true
+> - Do NOT set PORT (Render sets it) or NODE_ENV=production at build time
+>   (it would skip the devDependencies that tsc and vite need)
+> - Node version from .nvmrc (24)
+> - Auto-Deploy: "After CI Checks Pass"
+>
+> Local proof before I deploy: build both packages, then from backend/ run the
+> production start with those env vars pointing DATABASE_PATH at
+> /tmp/orders-deploy-check.db, and show curl -i for /, /api/health,
+> /api/orders?limit=2 and /api/nope. Stop the server and clean up with rm -f on
+> the literal file paths only.
+>
+> Commits (small, conventional): config module + tests; static serving + tests;
+> startup seed; docs/deploy.md; AI log entry (my prompt verbatim with the line
+> "Drafted with Claude (chat) acting as reviewer; I reviewed it before sending.",
+> short summary, "What I did with it" left as a TODO). Run lint/test/build without
+> pipes. Do not push until I say "push". Use "Refs #7" in the PR, not "Closes":
+> the live deploy happens after merge.
+
+Drafted with Claude (chat) acting as reviewer; I reviewed it before sending.
+
+**Follow-up after the plan (verbatim):**
+
+> Approved with small changes:
+> 1. Issue #7 edit wording: "No SPA fallback needed: no client-side router; unknown
+>    non-API paths get Express's default 404 (only /api/* returns the JSON error
+>    shape)." Show me the command before running it.
+> 2. First stop the #6 dev servers on :3000 and :5173, and remove
+>    /tmp/orders-ui-check.db, /tmp/orders-ui-check.db-wal, /tmp/orders-ui-check.db-shm
+>    with rm -f on those literal paths. Then use PORT=3000 for the production check.
+> 3. In docs/deploy.md add two fallbacks: if the first build log doesn't show
+>    Node 24, set NODE_VERSION=24 in Render; if the free tier doesn't allow an HTTP
+>    health check path, leave it empty (TCP check).
+> Everything else as planned. Go ahead.
+
+**Output summary:** Claude read eight Render docs pages (2026-12-04) and reported the Node version precedence (NODE_VERSION > .node-version > .nvmrc > engines), PORT defaulting to 10000, NODE_ENV=production being set at runtime only, the After CI Checks Pass rules (no deploy with zero or failing checks), and the free-tier limits, and flagged what it could not verify (a bare "24" in .nvmrc, HTTP health checks on Free). It flagged that the issue's SPA-fallback item conflicted with the prompt. It added readConfig (fail-fast ConfigError), optional static serving after the /api 404 (with a test that fails if the order is wrong), seeding on boot, and docs/deploy.md with settings, fallbacks and trade-offs; lint, 127 tests and build pass, and Render's build and start commands were run locally with curl checks.
+
+**What I did with it:** I scoped the deploy to one Render web service, where Express serves both the API and the built frontend, with seeding on boot. When Claude Code pointed out that the issue checklist asked for an SPA fallback, I decided against it: the app has no client-side router, so a fallback would only hide mistyped URLs. I had the issue edited to say so. I asked Claude Code to check the current Render docs before planning and to list anything it couldn't verify. For the two open points (the Node version from .nvmrc and HTTP health checks on the free tier), I had fallbacks written into docs/deploy.md. I made sure the docs state the trade-offs openly: the free instance sleeps, SQLite data resets and is reseeded, and there's no auth. [CHECK: I ran the local production build and checked /, /api/health, /api/orders, and /api/nope myself.]
