@@ -81,4 +81,15 @@ clock (`createApp(db, { now })`) in UTC. Checked in request validation (zod), no
 in the service. Near midnight this can differ from a user's local date.
 
 ### Priority formula
-To be decided by the project owner. Do not choose weights without asking.
+A rule-based heuristic, not machine learning. Computed on read, never stored.
+- urgency = 1 if due today or earlier; otherwise max(0, 1 - daysUntilDue / 30)
+- quantityFactor = min(quantity / 500, 1)
+- score = round(100 * (0.7 * urgency + 0.3 * quantityFactor))
+- level: High >= 70, Medium 40–69, Low < 40
+- Completed orders: priority null
+- "Today" is the injected clock's UTC date, as for due-date validation.
+- Why 0.7/0.3: any overdue or due-today order is always High, regardless of
+  size (the lowest is quantity 1: round(70.06) = 70); a large order far in the
+  future cannot outrank an urgent one (from 30 days out the score is at most 30).
+- Weights, caps and thresholds live as named constants in
+  backend/src/services/priority.ts. Change them only with the owner's approval.
