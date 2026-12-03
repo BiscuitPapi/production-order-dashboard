@@ -675,3 +675,84 @@ Headless Chrome checks found two more bugs, both fixed: the page was 731px wide 
 frontend tests and the build pass.
 
 **What I did with it:** I wanted the UI to look designed rather than basic, so I added a visual design pass before the accessibility work, using the Impeccable skill (v4.13.0, github.com/pbakaus/impeccable) for guidance only. I kept the earlier rule of not running its scripts or npx commands. I set the direction: a calm operations dashboard for managers who scan many orders, where readability and accessibility win over decoration, CSS only. I had the design done first so the contrast checks would measure the final colours. I reviewed the decisions Claude Code reported: focus moving to the other paging button at the first or last page, the create button keeping focus after a failed submit, and no skip link because there are only 4 tab stops before the table. VoiceOver is still pending for #13.
+
+## 2026-12-04: Priority score (#9)
+
+**Prompt (verbatim):**
+
+> Issue #9: Priority score. Plan mode first — show me the plan before writing code.
+>
+> Context: read CLAUDE.md, docs/api.md, the backend service/controller/schemas and
+> the frontend types, API client, store and OrderList before planning. Keep the
+> existing layering. No new dependencies.
+>
+> Branch: git checkout main && git pull, then feat/9-priority-score.
+>
+> Decision (record it in CLAUDE.md "Project decisions" as the first commit, replacing
+> the "to be decided" note):
+> - urgency = 1 if due today or earlier; otherwise max(0, 1 - daysUntilDue / 30)
+> - quantityFactor = min(quantity / 500, 1)
+> - score = round(100 * (0.7 * urgency + 0.3 * quantityFactor))
+> - level: High >= 70, Medium 40–69, Low < 40
+> - Completed orders: priority null
+> - Why 0.7/0.3: any overdue or due-today order is always High, regardless of size;
+>   a large order far in the future cannot outrank an urgent one.
+> - It's a rule-based heuristic, not machine learning. Say so wherever it's described.
+>
+> Backend:
+> 1. A pure function calculatePriority(order, today) in the service layer (own
+>    file), with all weights, caps and thresholds as named constants in one place.
+>    "today" is the injected clock's UTC date (same rule as due-date validation).
+>    Days computed from YYYY-MM-DD parts with Date.UTC — no new Date(string).
+> 2. Derived on read, never stored. Every order in API responses gets
+>    "priority": { "score": number, "level": "High" | "Medium" | "Low" } | null.
+> 3. Tests: overdue, due today, 15 days, 30 days, 31 days, quantity 500 and 5000,
+>    the level boundaries (39/40, 69/70), Completed -> null, and the seed orders'
+>    expected scores at a fixed date.
+> 4. GET /api/orders?sort=due|priority (default due, unchanged behaviour).
+>    priority = score desc, then earlier due date, then id asc; Completed (null)
+>    last. Load the matching orders, score, sort, then apply limit/offset; meta
+>    unchanged. Invalid sort -> 400. Document the scalability limit (in-memory sort
+>    of the filtered set) and the path forward (SQL expression with julianday, or
+>    a precomputed column refreshed daily). API tests for ordering, paging with
+>    sort=priority, and the 400.
+> 5. docs/api.md: the priority field, the formula, the sort parameter and the
+>    limit. The README will only summarise and link here (issue #10).
+>
+> Frontend:
+> 6. Types and API client: priority field; listOrders accepts sort.
+> 7. A "Priority" column with a PriorityBadge: level shown as text (and score,
+>    e.g. "High · 77"), never colour alone; Completed shows "—" with visually hidden
+>    "No priority". Contrast measured like #8, added to the contrast test and
+>    docs/accessibility.md.
+> 8. A labelled "Sort by" control (Due date / Priority). Changing it reloads page 1
+>    and announces the change in the existing live region. Store keeps the sort.
+> 9. Tests for the badge, the sort control, and that paging keeps the sort.
+>
+> Commits (small, conventional): CLAUDE.md decision; calculatePriority + tests; API
+> field + tests; sort=priority + tests; docs/api.md; frontend types/client; badge +
+> column; sort control; AI log entry (my prompt verbatim with the line "Drafted with
+> Claude (chat) acting as reviewer; I reviewed it before sending.", short summary,
+> "What I did with it" left as a TODO). Run lint/test/build in both packages without
+> pipes. Start the servers on a scratch DB and give me the URL. Clean up only with
+> rm -f on literal paths. Do not push until I say "push".
+
+Drafted with Claude (chat) acting as reviewer; I reviewed it before sending.
+
+**Output summary:** Claude Code recorded the formula in CLAUDE.md and added
+`calculatePriority`: a pure, rule-based function in the service layer with
+named constants. The score is computed on read for every order the API returns,
+and there's a new `sort=priority` (an in-memory sort of the filtered set,
+documented in docs/api.md with two ways forward). The UI got a Priority column
+with a text badge ("High · 77", emphasis instead of a new hue, new contrast
+pairs measured) and a labelled "Sort by" select that the store keeps across
+paging and refreshes.
+
+It also found and fixed float noise in the rounding: an exact 77.5 came out as
+77.4999…. It checked that the tests catch local-time day counting (DST, run
+with TZ=Europe/London) and the missing rounding guard, then reverted both
+changes.
+
+Lint, tests (backend 165, frontend 207) and the build pass.
+
+**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
