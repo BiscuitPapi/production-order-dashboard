@@ -220,6 +220,10 @@ The same file has cheap structure checks:
 - 44px targets
 - the reduced-motion block
 
+## Screen reader (VoiceOver)
+
+TODO (Fahmi): VoiceOver results (list, create and status flows).
+
 ## Known gaps
 
 - **A completed order doesn't move when sorted by priority.** Its row updates
