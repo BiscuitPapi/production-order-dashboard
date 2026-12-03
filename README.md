@@ -11,6 +11,15 @@ Data resets to the seed data on every restart or redeploy. See
 
 ![The dashboard at 1280px wide: the New order form in one row above the Orders table. Six seeded orders sorted by due date, each with a status badge (Completed, In Progress, Pending), a priority badge (High · 77, High · 75, Medium · 49, Low · 4, Low · 30, or a dash for the completed order) and buttons for the allowed status changes.](docs/screenshots/dashboard.png)
 
+<details>
+<summary>More screenshots: form validation, sorted by priority</summary>
+
+![The New order form after pressing Create order with every field empty. Each field has a red border and its own error message below it: "Enter a product name.", "Enter a quantity." and "Enter a due date." Keyboard focus is on the Product Name field.](docs/screenshots/form-validation.png)
+
+![The Orders table sorted by priority at 1280px wide. "Sort by" shows Priority, and the rows run from High · 77 and High · 75 through Medium · 49 to Low · 30 and Low · 4. The completed order, which has no priority, is last.](docs/screenshots/sorted-by-priority.png)
+
+</details>
+
 More detail: [API reference](docs/api.md) · [data model](docs/data-model.md) ·
 [deployment](docs/deploy.md) · [accessibility](docs/accessibility.md) ·
 [AI log](docs/ai-log.md)
@@ -202,8 +211,12 @@ How the tests stay reliable:
 
 **CI** (`.github/workflows/ci.yml`) has two jobs, `backend` and `frontend`. Each
 runs `npm ci`, lint, test and build on every pull request and every push to
-`main`. A repository ruleset on `main` is configured to require a pull request
-and both checks before merging, and it blocks force pushes.
+`main`. A repository ruleset on `main` requires a pull request and both checks
+before merging, and it blocks force pushes. It has no bypass actors, so it
+applies to the owner too. The gate was tested on 2026-12-04 with a deliberately
+failing PR ([#27](https://github.com/BiscuitPapi/production-order-dashboard/pull/27),
+closed unmerged): with `backend` failing, GitHub reported the merge as
+`BLOCKED`.
 
 **Manual checks done so far:**
 - headless Chrome at 320, 375, 768 and 1280px: no sideways page scroll, all
@@ -214,7 +227,8 @@ and both checks before merging, and it blocks force pushes.
   status, and the JSON 404 (#7)
 - these setup steps on a fresh clone (#10)
 
-**Pending:** a VoiceOver walkthrough (#13).
+**VoiceOver:** tested on 2026-12-04 with VoiceOver on macOS in Chrome on the
+local build; no issues found ([results](docs/accessibility.md#screen-reader-voiceover), #13).
 
 ## Scalability
 
@@ -294,6 +308,7 @@ of its scripts were run.
 | 2026-12-04 | #9 | Priority score: formula, API sort, badge | [Priority](docs/ai-log.md#2026-12-04-priority-score-9) |
 | 2026-12-04 | #10, #11 | This README | [README](docs/ai-log.md#2026-12-04-readme-10-11) |
 | 2026-12-04 | #12 | Stakeholder paragraph (written by me) | [Stakeholder summary](docs/ai-log.md#2026-12-04-stakeholder-summary-12) |
+| 2026-12-04 | #13 | Final QA: CI gate test, sweeps, screenshots | [Final QA](docs/ai-log.md#2026-12-04-final-qa-13) |
 
 The verbatim prompts, the output summaries, and my "What I did with it" notes are
 in [docs/ai-log.md](docs/ai-log.md).
@@ -354,8 +369,9 @@ Today, many production teams keep track of orders by hand: in WhatsApp chats, te
   change, so it hasn't been applied.
 - **After "Try again" succeeds, keyboard focus drops** to the page
   ([accessibility](docs/accessibility.md#known-gaps)).
-- **Not tested yet:** VoiceOver and other screen readers (pending, #13), Windows
-  forced-colours mode, and browsers other than Chrome.
+- **Not tested yet:** screen readers other than VoiceOver (NVDA, JAWS), Windows
+  forced-colours mode, and browsers other than Chrome. VoiceOver was tested in
+  #13 ([results](docs/accessibility.md#screen-reader-voiceover)).
 
 ## How this was built
 
@@ -365,5 +381,12 @@ This repository was then rebuilt from scratch as the real submission: no code wa
 copied across, so the commit history, timestamps and AI Usage Log reflect this run
 only.
 
-Time spent on this repository: about 5 hours of focused work between 2 December 2026
-and 3 December 2026 estimated from commit timestamps and my own time log.
+About 6 hours of active work over two sessions (3 Dec morning; 3 Dec night to
+4 Dec early morning), estimated from commit timestamps plus planning time. This
+doesn't include the separate practice run.
+
+What was cut:
+- **Demo video:** optional in the brief. The live URL and screenshots are
+  provided instead.
+- **JWT authentication** (#14, a stretch goal). Without it, anyone with the URL
+  can change orders.

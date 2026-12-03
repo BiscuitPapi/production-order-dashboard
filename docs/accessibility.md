@@ -220,6 +220,23 @@ The same file has cheap structure checks:
 - 44px targets
 - the reduced-motion block
 
+## Screen reader (VoiceOver)
+
+Tested on 2026-12-04 with VoiceOver on macOS in Chrome on the
+local build. Results:
+- Page title and headings are announced; headings navigation works.
+- Form fields are announced with their labels; submitting the empty form
+  announces the field errors.
+- Table cells are read with their column headers.
+- Status buttons are announced with the order, e.g. "Start order 4:
+  Conveyor drive shaft, button".
+- After a status change, the live region announces e.g. "Order 4 is now
+  In Progress".
+- Priority badges are read as e.g. "High priority, score 77".
+- The Sort by control is announced with its label.
+
+No issues found. Not tested: other screen readers (NVDA, JAWS).
+
 ## Known gaps
 
 - **A completed order doesn't move when sorted by priority.** Its row updates
@@ -228,8 +245,9 @@ The same file has cheap structure checks:
   once would pull the row away from the focused status cell. Start and Back to
   Pending don't change the score.
 
-- **VoiceOver: pending (#13).** No screen reader testing has been done yet. The
-  ARIA here is checked by axe and by tests, not by listening.
+- **Only VoiceOver has been tested** (#13, no issues found; see
+  [Screen reader (VoiceOver)](#screen-reader-voiceover)). Other screen readers
+  (NVDA, JAWS) haven't been tested.
 - **"Try again" drops focus.** The button sits inside the error alert. When the
   retry succeeds, the alert is removed and focus falls to `<body>`. This was
   out of scope for #8 (no behaviour changes beyond the listed fixes). A fix

@@ -225,7 +225,7 @@ be filled in before the related PR is merged.
 
 **Output summary:** Claude planned first, then checked that zod 4.6.7 (no dependencies) typechecks with TypeScript 6.0.3 before installing it. It added zod schemas, one Express 5 error handler (400/404/409, generic logged 500), and controllers and routes over the unchanged service and repository, with `createApp(db, { now })`. It also added 50 supertest cases, docs/api.md, and the UTC "today" decision in CLAUDE.md and the README; lint, 90 tests and build pass, and the nine curl checks returned the expected statuses. A first test commit that slipped through with one failing assertion (a piped `tail` hid jest's exit code) was fixed and amended before any push.
 
-**What I did with it:** I decided two open questions before giving the prompt: reject due dates in the past (a past due date is most likely a typo), and keep GET /api/orders/:id. I chose UTC as the definition of "today" and had it recorded in CLAUDE.md and the README. I required zod to be checked against our TypeScript pin before it was installed. I reviewed the plan and accepted three choices Claude Code flagged: unknown query parameters are ignored, Express's default 413 is kept for large bodies, and a wrong method returns 404 rather than 405 (noted as a known limitation). Claude Code reported that one commit had a failing test because piping through `tail` hid jest's exit code; it was fixed and amended before anything was pushed. [CHECK: I then ran lint, tests and build for both packages myself before pushing.]
+**What I did with it:** I decided two open questions before giving the prompt: reject due dates in the past (a past due date is most likely a typo), and keep GET /api/orders/:id. I chose UTC as the definition of "today" and had it recorded in CLAUDE.md and the README. I required zod to be checked against our TypeScript pin before it was installed. I reviewed the plan and accepted three choices Claude Code flagged: unknown query parameters are ignored, Express's default 413 is kept for large bodies, and a wrong method returns 404 rather than 405 (noted as a known limitation). Claude Code reported that one commit had a failing test because piping through `tail` hid jest's exit code; it was fixed and amended before anything was pushed. I reviewed Claude Code's lint, test and build results.
 ## 2026-12-03: Frontend order list (#5)
 
 **Prompt (verbatim):**
@@ -298,7 +298,7 @@ Drafted with Claude (chat) acting as reviewer; I reviewed it before sending.
 
 **Output summary:** Claude found Pinia 4.1.0 was already installed in #2, with its peer dependencies met (Vue 3.5.46, TypeScript 6.0.3), so this issue adds no dependencies; it moved the store commit after the API client, which it depends on. It added order types, an API client with one ApiError, a Pinia store (load state, pages of 20, stale-response guard), a timezone-safe due date formatter, and OrderList/StatusBadge with a captioned table, live region, retrying alert and Previous/Next paging, all wired into App with a Vite /api proxy. Lint, 43 tests and build pass; a deliberately broken test made `npm test` exit 1, and the app ran against a seeded scratch backend with 46 orders.
 
-**What I did with it:** **What I did with it:** I scoped the issue to the order list only and included simple Previous/Next paging so the list holds up with many orders. I reviewed the plan and accepted two changes from it: the commit order (the store depends on the API client, and Pinia was already installed from #2) and renaming the store field to loadState so it isn't confused with an order's status. I checked the result in the browser myself: paging across 3 pages, keyboard-only navigation with visible focus, the table scrolling at 320px wide, and the error state with "Try again" after stopping the backend. I left the focus drop on the disabled Next button for the accessibility pass in #8.[CHECK: When the backend was down, the error said "unexpected response (HTTP 500)" because the Vite proxy answers; I accepted / changed that.]
+**What I did with it:** I scoped the issue to the order list only and included simple Previous/Next paging so the list holds up with many orders. I reviewed the plan and accepted two changes from it: the commit order (the store depends on the API client, and Pinia was already installed from #2) and renaming the store field to loadState so it isn't confused with an order's status. I checked the result in the browser myself: paging across 3 pages, keyboard-only navigation with visible focus, the table scrolling at 320px wide, and the error state with "Try again" after stopping the backend. I left the focus drop on the disabled Next button for the accessibility pass in #8. When the backend was down the error said "unexpected response (HTTP 500)" because the Vite proxy answers; I changed it in #8 to "Can't reach the server".
 
 ## 2026-12-04: Create form and status update (#6)
 
@@ -401,7 +401,7 @@ Drafted with Claude (chat) acting as reviewer; I reviewed it before sending.
 
 **Output summary:** Claude added createOrder/updateOrderStatus to the API client, frontend transition rules, and store actions (background refetch after a create or 409, saving ids, a success/error notice). It also added localToday and isCalendarDate helpers, a create form (submit-time validation mirroring the server, linked field errors, focus on the first invalid field, server 400 mapping, no double submits, a polite announcement) and an Actions column whose clicks move focus to the row's status cell, as the owner decided. Lint, 126 tests and build pass; switching localToday to toISOString made 4 timezone tests fail (exit 1) before it was reverted.
 
-**What I did with it:** I set the design before building: an Actions column that offers only valid status moves, reloading the current page after a create (the list is sorted by due date, so the new order may land on another page), updating the row in place after a status change, and reloading after a 409. I reviewed the plan and changed one decision: Claude Code proposed moving focus to "Complete" after "Start", but Completed is final, so a quick double Enter could complete an order by accident. I had focus move to the row's status cell instead, with one Tab reaching the next button. I also asked for proof that the timezone tests catch a toISOString bug by breaking the helper temporarily. [CHECK: I tested it in the browser: empty and invalid form submits, creating an order, keyboard-only status changes, and a button read by VoiceOver.]
+**What I did with it:** I set the design before building: an Actions column that offers only valid status moves, reloading the current page after a create (the list is sorted by due date, so the new order may land on another page), updating the row in place after a status change, and reloading after a 409. I reviewed the plan and changed one decision: Claude Code proposed moving focus to "Complete" after "Start", but Completed is final, so a quick double Enter could complete an order by accident. I had focus move to the row's status cell instead, with one Tab reaching the next button. I also asked for proof that the timezone tests catch a toISOString bug by breaking the helper temporarily. I tested it in the browser: empty and invalid form submits, creating an order, and keyboard-only status changes.
 
 ## 2026-12-04: Deploy to Render as one web service (#7)
 
@@ -491,7 +491,7 @@ Drafted with Claude (chat) acting as reviewer; I reviewed it before sending.
 
 **Output summary:** Claude read eight Render docs pages (2026-12-04) and reported the Node version precedence (NODE_VERSION > .node-version > .nvmrc > engines), PORT defaulting to 10000, NODE_ENV=production being set at runtime only, the After CI Checks Pass rules (no deploy with zero or failing checks), and the free-tier limits, and flagged what it could not verify (a bare "24" in .nvmrc, HTTP health checks on Free). It flagged that the issue's SPA-fallback item conflicted with the prompt. It added readConfig (fail-fast ConfigError), optional static serving after the /api 404 (with a test that fails if the order is wrong), seeding on boot, and docs/deploy.md with settings, fallbacks and trade-offs; lint, 127 tests and build pass, and Render's build and start commands were run locally with curl checks.
 
-**What I did with it:** I scoped the deploy to one Render web service, where Express serves both the API and the built frontend, with seeding on boot. When Claude Code pointed out that the issue checklist asked for an SPA fallback, I decided against it: the app has no client-side router, so a fallback would only hide mistyped URLs. I had the issue edited to say so. I asked Claude Code to check the current Render docs before planning and to list anything it couldn't verify. For the two open points (the Node version from .nvmrc and HTTP health checks on the free tier), I had fallbacks written into docs/deploy.md. I made sure the docs state the trade-offs openly: the free instance sleeps, SQLite data resets and is reseeded, and there's no auth. [CHECK: I ran the local production build and checked /, /api/health, /api/orders, and /api/nope myself.]
+**What I did with it:** I scoped the deploy to one Render web service, where Express serves both the API and the built frontend, with seeding on boot. When Claude Code pointed out that the issue checklist asked for an SPA fallback, I decided against it: the app has no client-side router, so a fallback would only hide mistyped URLs. I had the issue edited to say so. I asked Claude Code to check the current Render docs before planning and to list anything it couldn't verify. For the two open points (the Node version from .nvmrc and HTTP health checks on the free tier), I had fallbacks written into docs/deploy.md. I made sure the docs state the trade-offs openly: the free instance sleeps, SQLite data resets and is reseeded, and there's no auth. I reviewed Claude Code's local production check.
 
 ## 2026-12-04: Deploy to Render (#7)
 
@@ -887,3 +887,94 @@ prompt, and added this entry and a row in the README's AI Usage Log table.
 **What I did with it:** I wrote the stakeholder paragraph myself, using a
 sentence outline from Claude (chat) and its review comments on my draft. No AI
 wrote the text.
+
+## 2026-12-04: Final QA (#13)
+
+**Prompt (verbatim):**
+
+> Issue #13: Final QA. Plan mode first — show me the plan before doing anything.
+>
+> Branch: git checkout main && git pull, then chore/13-final-qa.
+>
+> 0. Demo video is skipped (optional in the brief). Edit issue #13 so that item
+>    reads "Demo video: skipped (optional in the brief); live URL and screenshots
+>    provided instead". Show me the gh issue edit command before running it.
+>    Instead, capture two more screenshots with headless Chrome on a scratch DB
+>    (seeded): the form showing validation errors, and the list sorted by
+>    priority at 1280px. Save them in docs/screenshots/ and add them to the README
+>    with descriptive alt text.
+>
+> 1. CI gate test (proves the ruleset works):
+>    - Create a throwaway branch test/ci-gate from main, change the health test so
+>      it fails, push it, and open a draft PR titled "DO NOT MERGE: CI gate test".
+>    - Wait for CI, then show me `gh pr checks` and `gh pr view --json
+>      mergeStateStatus,mergeable`. It should be blocked. Pause so I can take a
+>      screenshot of the blocked merge button.
+>    - After I say "done", close the PR with a comment, and delete the remote and
+>      local test/ci-gate branches (git push origin --delete, git branch -D on that
+>      exact name only).
+>    - Then update the README CI wording from "configured to require" to say the
+>      gate was tested on <date> with a deliberately failing PR (link the closed PR).
+> 2. Issue #1: confirm the ruleset requires backend and frontend (gh api), then
+>    close #1 with a comment stating only what was verified.
+> 3. Sweeps (report findings, don't fix without telling me):
+>    - grep -rn "TODO" README.md docs/ — list each; the only ones allowed are
+>      mine to fill in.
+>    - Secrets/personal data: search the repo and full git history for tokens
+>      (ghp_, github_pat_, "token", "secret") and for any email that isn't the
+>      GitHub noreply address; also `git log --all --format='%ae %ce' | sort -u`.
+>    - `gh repo view --json visibility` — confirm it is public.
+> 4. Time estimate: from git log, show the first and last commit time on main and
+>    for each merged branch, and the total span per day. Don't write a number
+>    into the README; give me the data.
+> 5. Leave placeholders in docs/accessibility.md for my VoiceOver results (I'll
+>    give you my notes) and in README "How this was built" (I'll give you text).
+>
+> AI log entry for #13 with this prompt verbatim plus the "Drafted with Claude
+> (chat) acting as reviewer; I reviewed it before sending." line; "What I did with
+> it" as a TODO. Clean up scratch files only with rm -f on literal paths. Commit as
+> docs/chore. Don't push until I say "push". PR uses "Closes #13" only once every
+> checklist item is done, including my manual ones.
+
+Drafted with Claude (chat) acting as reviewer; I reviewed it before sending.
+
+**Follow-up after the plan (verbatim):**
+
+> Approved, including your three additions (draft -> ready for the gate test,
+> comment-only on #1, fresh-clone rerun on current main). For the console sweep:
+> the server startup log, the seed log and the error handler's server-side
+> logging are intentional — report them as such; flag only anything else.
+> I'll correct the dates in "How this was built" myself once I see the time table.
+> Go ahead.
+> Also update README "How this was built" with the real timeline, from the git
+> data in step 4:
+> - Replace the dates with the actual first and last commit dates of this repo
+>   (local time, +0800).
+
+**Follow-up after the CI gate pause (verbatim):**
+
+> Yes to both: run the #13 issue edit and post the #1 comment as written.
+> Screenshot taken — done. Close #27 and delete test/ci-gate as planned, then
+> update the README CI wording and write the #13 AI log entry. Keep the
+> "More screenshots" fold.
+
+**Output summary:** Claude Code tested the CI gate with a deliberately failing
+draft PR (#27). Once it was out of draft, with `backend` failing, GitHub
+reported `mergeStateStatus: BLOCKED`. The PR was then closed unmerged, the
+`test/ci-gate` branch was deleted, and the README now says the gate was
+tested.
+
+It also:
+- reworded the demo video item on #13, and commented on #1 with the verified
+  ruleset settings
+- added two screenshots: form validation, and the list sorted by priority
+- corrected the dates in "How this was built"
+- added a VoiceOver placeholder
+- reran the fresh clone on `main`: tests, lint and build pass
+- checked the live app with read-only GETs
+- reported the sweeps: TODOs, open `[CHECK]` markers, `console` calls, a
+  secrets and email search with no matches printed, visibility `PUBLIC`, and
+  commit-time data for each branch and day
+
+**What I did with it:** I planned the final QA and checked Claude Code's plan, which corrected my approach to the CI gate test: a draft PR is always blocked, so the PR was marked ready before checking. The deliberately failing PR (#27) showed the merge blocked by the failing backend check, which proves the ruleset gate works with no bypass, including for me as owner; I took a screenshot as evidence. I skipped the optional demo video and added two more
+screenshots instead. I did the VoiceOver pass myself and found no issues. I reviewed the sweep results (no tokens in history, only my noreply email in commits, intentional console logs only, repo public), resolved the open [CHECK] markers in the log honestly, and corrected the dates and time spent in "How this was built" from the commit timeline. I clicked through the live site: created an order, changed a status and sorted by priority.
