@@ -91,3 +91,30 @@ be filled in before the related PR is merged.
 **Output summary:** Claude proposed a three-commit plan and, after approval, checked render.com/docs/node-version (default for services created from 2026-10-21 is Node 24.22.1). It then recorded Node 24 LTS, the transition rules (rejected with 409) and an undecided priority formula in CLAUDE.md. It added SQLite, .DS_Store and local Claude settings to .gitignore after confirming the template already ignores node_modules, dist and .env, and added an entry template to this log with the backlog entries merged.
 
 **What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
+
+## 2026-12-03: Skeleton + CI (#2)
+
+**Prompt (verbatim):**
+
+> Work on issue #2. Read it first with gh issue view 2.
+>
+> Create branch feat/2-skeleton-ci from the updated main. Plan, as small commits:
+>
+> 1. Root: .nvmrc containing 24; a short README stub (title, one-line description, "Setup instructions coming soon").
+> 2. /backend: Express + TypeScript (strict, no any). Separate app.ts (createApp, no listening) from server.ts (listens on PORT, default 3000). GET /api/health returning { status: "ok" } through routes -> controllers. Jest + supertest with one passing health test. ESLint (no-explicit-any as an error). Scripts: dev, build, start, lint, test. engines.node set to 24.x.
+> 3. /frontend: Vue 3 + Vite + TypeScript + Pinia + Vitest (jsdom). Placeholder page with <main> and <h1>. One component test. ESLint. Scripts: dev, build (type-check with vue-tsc, then vite build), lint, test. engines.node set to 24.x.
+> 4. .github/workflows/ci.yml: triggers on pull_request and on push to main; two parallel jobs named exactly "backend" and "frontend"; each does checkout, setup-node with node-version-file .nvmrc and npm cache, npm ci, lint, test, build; permissions contents: read. Use the current major versions of the official actions and tell me which ones you chose.
+> 5. Before committing, check version compatibility between TypeScript, ts-jest and typescript-eslint, and pin only what is needed. Record any pin and the reason in CLAUDE.md under Project decisions.
+>
+> Constraints: minimal dependencies, and tell me why for each non-obvious one. No Docker, no database, no deployment. Follow the AI log rule. Plan first, wait for approval, small conventional commits, no push until I say so. When I say push, push, then gh pr create. Put "Closes #2" in the body only if every checklist item in the issue is done; otherwise "Refs #2". Do not merge.
+
+> Approve, with these answers:
+> 1. Delete the local chore/1-setup branch with git branch -d once you've confirmed the setup PR is on main.
+> 2. Keep the chore type for the CI commit.
+> 3. State which Express major version you install and match @types/express to it.
+> 4. Open the PR with "Refs #2", wait for both CI jobs, and only if both pass run gh pr edit to change it to "Closes #2". Tell me the result either way.
+> Everything else as planned. Don't push until I say so.
+
+**Output summary:** Claude checked npm peer ranges, then pinned TypeScript to ~6.0.3 (typescript-eslint needs <6.1.0, ts-jest needs <7) and @types/node to ^24. It built an Express 5 backend with a tested health endpoint and a Vue 3 + Pinia frontend with a component test. It added a CI workflow with parallel backend and frontend jobs on actions/checkout@v7 and actions/setup-node@v7, and rehearsed lint, test and build from a clean npm ci in both folders.
+
+**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
