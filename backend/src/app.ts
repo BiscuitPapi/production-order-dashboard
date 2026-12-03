@@ -4,6 +4,7 @@ import { createAuthController } from './controllers/auth.controller.js';
 import { createOrderController } from './controllers/order.controller.js';
 import type { Db } from './db/database.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
+import { createRequireAuth } from './middleware/require-auth.js';
 import { createOrderRepository } from './repositories/order.repository.js';
 import { createAuthRouter } from './routes/auth.routes.js';
 import { healthRouter } from './routes/health.routes.js';
@@ -38,7 +39,7 @@ export function createApp(
   app.use(express.json());
   app.use('/api/health', healthRouter);
   app.use('/api/auth', createAuthRouter(createAuthController(authService)));
-  app.use('/api/orders', createOrdersRouter(orderController));
+  app.use('/api/orders', createOrdersRouter(orderController, createRequireAuth(authService)));
   // Unknown /api/* paths get the JSON 404 before static files are considered.
   app.use('/api', notFoundHandler);
   if (staticDir !== undefined) {
