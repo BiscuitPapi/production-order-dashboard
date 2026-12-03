@@ -1,10 +1,21 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
+import { allowedTransitions } from '../domain/transitions';
 import { useOrdersStore } from '../stores/orders';
+import type { Order, OrderStatus } from '../types/order';
 import { formatDueDate } from '../utils/date';
 import StatusBadge from './StatusBadge.vue';
 
 const store = useOrdersStore();
+
+const tableScroll = ref<HTMLElement | null>(null);
+
+/** Button text for a move to each status. */
+const ACTION_LABELS: Record<OrderStatus, string> = {
+  'In Progress': 'Start',
+  Completed: 'Complete',
+  Pending: 'Back to Pending',
+};
 
 const isLoading = computed(() => store.loadState === 'loading');
 const isFirstLoad = computed(
@@ -23,10 +34,32 @@ const announcement = computed(() => {
   if (store.loadState !== 'success') {
     return 'Loading orders…';
   }
+  if (store.notice?.kind === 'success') {
+    return store.notice.text;
+  }
   return isEmpty.value
     ? 'No orders yet'
     : `Loaded ${store.orders.length} of ${total.value} orders`;
 });
+
+function actionLabel(order: Order, target: OrderStatus): string {
+  return `${ACTION_LABELS[target]} order ${order.id}: ${order.productName}`;
+}
+
+/**
+ * After a status click, focus that row's status cell (tabindex="-1"), never the next
+ * action button: Completed is final, so an accidental second Enter must not land on
+ * "Complete". Tab from the status cell reaches the row's first button. If the row
+ * left the page (after a 409 refresh), focus the table container instead.
+ */
+async function changeStatus(order: Order, target: OrderStatus): Promise<void> {
+  await store.changeStatus(order.id, target);
+  await nextTick();
+  const statusCell = tableScroll.value?.querySelector<HTMLElement>(
+    `tr[data-order-id="${order.id}"] [data-test="status-cell"]`,
+  );
+  (statusCell ?? tableScroll.value)?.focus();
+}
 
 function retry(): void {
   void store.fetchOrders();
@@ -90,8 +123,18 @@ onMounted(() => {
       No orders yet
     </p>
 
+    <div
+      v-if="store.notice?.kind === 'error'"
+      role="alert"
+      class="message message--error"
+      data-test="notice-alert"
+    >
+      <p>{{ store.notice.text }}</p>
+    </div>
+
     <template v-if="hasRows">
       <div
+        ref="tableScroll"
         class="table-scroll"
         tabindex="0"
         role="region"
@@ -121,21 +164,51 @@ onMounted(() => {
               <th scope="col">
                 Due Date
               </th>
+              <th scope="col">
+                Actions
+              </th>
             </tr>
           </thead>
           <tbody>
             <tr
               v-for="order in store.orders"
               :key="order.id"
+              :data-order-id="order.id"
             >
               <td>{{ order.id }}</td>
               <td>{{ order.productName }}</td>
               <td class="numeric">
                 {{ order.quantity }}
               </td>
-              <td><StatusBadge :status="order.status" /></td>
+              <td
+                tabindex="-1"
+                data-test="status-cell"
+              >
+                <StatusBadge :status="order.status" />
+              </td>
               <td>
                 <time :datetime="order.dueDate">{{ formatDueDate(order.dueDate) }}</time>
+              </td>
+              <td>
+                <div
+                  v-if="allowedTransitions(order.status).length > 0"
+                  class="actions"
+                >
+                  <button
+                    v-for="target in allowedTransitions(order.status)"
+                    :key="target"
+                    type="button"
+                    :aria-label="actionLabel(order, target)"
+                    :disabled="store.isSaving(order.id)"
+                    @click="changeStatus(order, target)"
+                  >
+                    {{ ACTION_LABELS[target] }}
+                  </button>
+                </div>
+                <template v-else>
+                  <span aria-hidden="true">—</span>
+                  <span class="visually-hidden">No actions</span>
+                </template>
               </td>
             </tr>
           </tbody>
@@ -255,7 +328,13 @@ button:disabled {
   cursor: not-allowed;
 }
 
+.actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
 button:focus-visible,
+td:focus-visible,
 .table-scroll:focus-visible {
   outline: 3px solid #0b57d0;
   outline-offset: 2px;
