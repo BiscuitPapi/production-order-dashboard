@@ -105,7 +105,11 @@ describe('order service', () => {
   describe('getById', () => {
     it('returns the order', () => {
       const order = seedOrder(repository, 'Pending');
-      expect(service.getById(order.id)).toEqual(order);
+      // Due 2026-02-01, 27 days after NOW: 70 * 3/30 + 30 * 4/500 = 7.24
+      expect(service.getById(order.id)).toEqual({
+        ...order,
+        priority: { score: 7, level: 'Low' },
+      });
     });
 
     it('throws NotFoundError for an unknown id', () => {
@@ -125,6 +129,7 @@ describe('order service', () => {
         status: 'Pending',
         createdAt: NOW.toISOString(),
         updatedAt: NOW.toISOString(),
+        priority: { score: 0, level: 'Low' },
       });
     });
   });
@@ -140,6 +145,36 @@ describe('order service', () => {
         total: 2,
       });
       expect(service.list({ limit: 10, offset: 0 }).total).toBe(3);
+    });
+  });
+
+  describe('priority', () => {
+    it('adds a priority to every listed order, null for Completed', () => {
+      seedOrder(repository, 'Pending');
+      seedOrder(repository, 'In Progress');
+      seedOrder(repository, 'Completed');
+
+      expect(service.list({ limit: 10, offset: 0 }).orders.map((o) => o.priority)).toEqual([
+        { score: 7, level: 'Low' },
+        { score: 7, level: 'Low' },
+        null,
+      ]);
+    });
+
+    it('scores with the injected clock, so the same order changes over time', () => {
+      const order = seedOrder(repository, 'Pending');
+      const onDueDate = createOrderService({
+        repository,
+        clock: () => new Date('2026-02-01T23:59:00.000Z'),
+      });
+
+      expect(onDueDate.getById(order.id).priority).toEqual({ score: 70, level: 'High' });
+    });
+
+    it('drops the priority when an order is completed', () => {
+      const order = seedOrder(repository, 'In Progress');
+
+      expect(service.changeStatus(order.id, 'Completed').priority).toBeNull();
     });
   });
 });

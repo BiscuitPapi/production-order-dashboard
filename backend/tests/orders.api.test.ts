@@ -3,6 +3,7 @@ import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { IN_MEMORY, migrate, openDatabase, type Db } from '../src/db/database.js';
 import type { Order, OrderStatus } from '../src/domain/order.js';
+import { seedIfEmpty } from '../src/db/seed.js';
 import { createOrderRepository } from '../src/repositories/order.repository.js';
 
 const NOW = new Date('2026-06-15T10:00:00.000Z');
@@ -26,6 +27,9 @@ afterEach(() => {
     db.close();
   }
 });
+
+/** Due 2026-07-01 (16 days), quantity 1: 70 * 14/30 + 30 * 1/500 = 32.73. */
+const LOW_33 = { score: 33, level: 'Low' };
 
 /** Inserts straight through the repository, so tests can set any status or past date. */
 function insert(dueDate: string, status: OrderStatus = 'Pending', productName = 'Part'): Order {
@@ -58,6 +62,8 @@ describe('POST /api/orders', () => {
       dueDate: '2026-07-01',
       createdAt: NOW.toISOString(),
       updatedAt: NOW.toISOString(),
+      // 16 days out: 70 * 14/30 + 30 * 50/500 = 35.67
+      priority: { score: 36, level: 'Low' },
     });
 
     const fetched = await request(app).get(`/api/orders/${res.body.id}`);
@@ -170,7 +176,8 @@ describe('GET /api/orders', () => {
     const res = await request(app).get('/api/orders?status=In%20Progress');
 
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual([inProgress]);
+    // Due 2026-07-02 (17 days): 70 * 13/30 + 30 * 1/500 = 30.39
+    expect(res.body.data).toEqual([{ ...inProgress, priority: { score: 30, level: 'Low' } }]);
     expect(res.body.meta.total).toBe(1);
   });
 
@@ -198,7 +205,7 @@ describe('GET /api/orders/:id', () => {
     const res = await request(app).get(`/api/orders/${order.id}`);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual(order);
+    expect(res.body).toEqual({ ...order, priority: LOW_33 });
   });
 
   it('returns 404 for an unknown id', async () => {
@@ -234,7 +241,17 @@ describe('PATCH /api/orders/:id', () => {
       ...order,
       status: 'In Progress',
       updatedAt: later.toISOString(),
+      priority: LOW_33,
     });
+  });
+
+  it('returns priority null once an order is Completed', async () => {
+    const order = insert('2026-07-01', 'In Progress');
+
+    const res = await request(app).patch(`/api/orders/${order.id}`).send({ status: 'Completed' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.priority).toBeNull();
   });
 
   it('returns 409 naming both statuses for an invalid transition', async () => {
@@ -266,7 +283,7 @@ describe('PATCH /api/orders/:id', () => {
     await request(app).patch(`/api/orders/${order.id}`).send({ status: 'Completed' });
 
     const res = await request(app).get(`/api/orders/${order.id}`);
-    expect(res.body).toEqual(order);
+    expect(res.body).toEqual({ ...order, priority: LOW_33 });
   });
 
   it('returns 404 for an unknown id', async () => {
@@ -337,5 +354,25 @@ describe('errors', () => {
     expect(consoleError).toHaveBeenCalledTimes(1);
     // The SQLite error is logged server-side only.
     expect(String(consoleError.mock.calls[0]?.[0])).toMatch(/database connection is not open/);
+  });
+});
+
+describe('priority on every order', () => {
+  it('scores the seed orders on the seed date', async () => {
+    seedIfEmpty(db, NOW);
+
+    const res = await request(app).get('/api/orders');
+
+    const byName = Object.fromEntries(
+      res.body.data.map((o: { productName: string; priority: unknown }) => [o.productName, o.priority]),
+    );
+    expect(byName).toEqual({
+      'Stainless steel valve body': null,
+      'Hydraulic pump housing': { score: 77, level: 'High' },
+      'Aluminium gearbox cover': { score: 75, level: 'High' },
+      'Conveyor drive shaft': { score: 49, level: 'Medium' },
+      'Control panel enclosure': { score: 4, level: 'Low' },
+      'Brass pipe fitting': { score: 30, level: 'Low' },
+    });
   });
 });
