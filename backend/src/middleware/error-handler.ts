@@ -1,6 +1,6 @@
 import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
 import { ZodError } from 'zod';
-import { InvalidTransitionError, NotFoundError } from '../domain/errors.js';
+import { AuthenticationError, InvalidTransitionError, NotFoundError } from '../domain/errors.js';
 
 export interface FieldProblem {
   path: string;
@@ -76,6 +76,13 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, _req, res, next)
 
   if (isBodyParserError(err) && err.expose && err.status >= 400 && err.status < 500) {
     sendError(res, err.status, err.message);
+    return;
+  }
+
+  if (err instanceof AuthenticationError) {
+    // Required on every 401. Not logged: the message is generic and holds no secrets.
+    res.set('WWW-Authenticate', 'Bearer');
+    sendError(res, 401, err.message);
     return;
   }
 
