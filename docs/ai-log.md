@@ -755,4 +755,4 @@ changes.
 
 Lint, tests (backend 165, frontend 207) and the build pass.
 
-**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
+**What I did with it:** I chose the formula weights myself: 0.7 for urgency and 0.3 for quantity, over the 0.6/0.4 used in the practice run, after comparing both on the seed data. With 0.7/0.3 any overdue order is always High, and a large order far in the future can't outrank an urgent one; with 0.6/0.4 a small overdue order showed as only Medium. I recorded the formula and the reasoning in CLAUDE.md before any code was written. I kept the score computed on read rather than stored, and asked for it to be described as a rule-based heuristic, not machine learning. I included sorting by priority and accepted its documented limits: the in-memory sort, and a completed row staying in place until the next load, because fixing that would break the focus handling from #6. Claude Code found and fixed a float rounding bug (77.5 coming out as 77.4999…) and showed the tests fail when the fix is removed.
