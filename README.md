@@ -1,18 +1,368 @@
 # Production Order Dashboard
 
-ERP module to view, create and update manufacturing production orders (Vue 3 + Express + SQLite).
+An ERP module for production managers to view, create and update manufacturing
+production orders. Vue 3 frontend, Express 5 API, SQLite.
 
 **Live demo:** https://production-order-dashboard.onrender.com
 
-The free instance sleeps when idle, so the first load can take about a minute, and
-data resets to the seed data on restart or redeploy. See [deployment](docs/deploy.md).
+The free instance sleeps when idle, so the first load can take about a minute.
+Data resets to the seed data on every restart or redeploy. See
+[deployment](docs/deploy.md).
 
-Setup instructions coming soon.
+![The dashboard at 1280px wide: the New order form in one row above the Orders table. Six seeded orders sorted by due date, each with a status badge (Completed, In Progress, Pending), a priority badge (High · 77, High · 75, Medium · 49, Low · 4, Low · 30, or a dash for the completed order) and buttons for the allowed status changes.](docs/screenshots/dashboard.png)
+
+More detail: [API reference](docs/api.md) · [data model](docs/data-model.md) ·
+[deployment](docs/deploy.md) · [accessibility](docs/accessibility.md) ·
+[AI log](docs/ai-log.md)
+
+## Features
+
+A production manager can:
+
+- **See all orders** in a table: order ID, product, quantity, status, priority
+  and due date. The list has 20 orders per page, with Previous and Next.
+- **Sort by due date or by priority.** The sort is kept when paging.
+- **Create an order:** product name, quantity and due date, checked in the
+  browser and again by the server. Errors appear next to the field they belong
+  to.
+- **Change an order's status** with buttons that offer only the allowed moves:
+  Start, Complete, Back to Pending. Completed is final.
+- **See which orders to do first.** Each open order has a priority score from 0
+  to 100 and a level (High, Medium, Low), worked out from how soon it is due and
+  how large it is. It is a **rule-based heuristic, not machine learning**; the
+  formula is in [docs/api.md](docs/api.md#priority).
+- **Use it with a keyboard, a screen reader or a phone:**
+  - status and priority are written as text, not shown by colour alone
+  - changes are announced
+  - the layout works from 320px wide
+
+  See [docs/accessibility.md](docs/accessibility.md).
+
+## Setup
+
+**Prerequisites:** Node 24 (if you use nvm, `nvm use` reads `.nvmrc`) and npm.
+
+```bash
+git clone https://github.com/BiscuitPapi/production-order-dashboard.git
+cd production-order-dashboard
+```
+
+**Backend** (terminal 1). The API listens on http://localhost:3000:
+
+```bash
+cd backend
+npm ci
+npm run seed   # adds 6 sample orders to an empty database (backend/data/orders.db)
+npm run dev
+```
+
+**Frontend** (terminal 2). Vite forwards `/api` to the backend:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Then open **http://localhost:5173**.
+
+The seed dates are **relative to the day you seed**: some orders are overdue,
+some due soon, and one is completed. Seeding only fills an empty database. To
+start again, stop the backend, delete `backend/data/orders.db` (and the
+`orders.db-wal` and `orders.db-shm` files next to it), and run `npm run seed`
+again.
+
+**Tests, lint and build** (run each in `backend/` and in `frontend/`):
+
+```bash
+npm test
+npm run lint
+npm run build
+```
+
+**Local production run.** These are the same build and start commands Render
+uses: Express serves the built frontend and the API from one port.
+
+```bash
+# from the repo root
+cd frontend && npm ci && npm run build && cd ../backend && npm ci && npm run build
+STATIC_DIR=../frontend/dist DATABASE_PATH=/tmp/orders-deploy-check.db SEED_ON_BOOT=true npm start
+```
+
+Open http://localhost:3000. Afterwards, delete the scratch database:
+`rm -f /tmp/orders-deploy-check.db /tmp/orders-deploy-check.db-wal /tmp/orders-deploy-check.db-shm`.
+
+**Environment variables** (backend; paths are relative to `backend/`):
+
+| Name | Default | What it does |
+|---|---|---|
+| `PORT` | `3000` | Port the server listens on. Render sets it. |
+| `DATABASE_PATH` | `./data/orders.db` | SQLite file. Used by the server and by `npm run seed`. |
+| `STATIC_DIR` | unset (API only) | Folder with the built frontend. It must contain `index.html`, or the server exits with a clear message. |
+| `SEED_ON_BOOT` | unset (off) | Seeds an empty database at startup. Only the exact value `true` turns it on. |
+
+All of these steps were run on a fresh clone of `main` on 2026-12-04 with Node
+24.5.0.
+
+## Technical choices
+
+| Choice | Why |
+|---|---|
+| **Vue 3 + Pinia + TypeScript** | Small, readable components. One store owns the list state, so components never call `fetch`. Strict types catch shape mistakes early. |
+| **Express 5** | A minimal, well-known HTTP layer. Version 5 forwards errors from async handlers to the error handler without wrappers. |
+| **better-sqlite3** | One file, no server to run, synchronous and fast. A `STRICT` table and `CHECK` constraints guard the data ([data model](docs/data-model.md)). |
+| **zod** | One schema both validates a request and gives its TypeScript type. Every problem is reported, not only the first. |
+| **Jest + supertest** | Backend tests run the real Express app in memory, with no network or port. |
+| **Vitest + Vue Test Utils** (jsdom) | Same config as Vite; components are mounted and driven the way a user would. |
+| **Node 24 LTS** | Current LTS (Node 25 is end-of-life); Render also uses 24. Pinned in `.nvmrc` and `engines`. |
+| **TypeScript ~6.0** | The lint and test tooling doesn't support TypeScript 7 yet (see [CLAUDE.md](CLAUDE.md), "Dependency pins"). |
+| **One Render web service** | Express serves the API and the built frontend from one origin, so there's no CORS and only one thing to deploy ([deploy](docs/deploy.md)). |
+| **CSS only, with design tokens** | No UI library to learn or override. One stylesheet of tokens, and a test checks their contrast. |
+| **No client-side router, no SPA fallback** | It's one page. Unknown paths get a plain 404 instead of the app, so typos aren't hidden. |
+| **axe-core, dev-only** | Automated accessibility checks in the unit tests. Not shipped to users. |
+| **Merge commits** | Each PR is merged with a merge commit ("Merge pull request #N"), so every issue's small commits stay visible in the history. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  U([Browser]) --> C[Vue components]
+  C --> S[Pinia store]
+  S --> A["API client<br/>fetch /api/..."]
+  A -->|JSON over HTTP| R[Express routes]
+  subgraph Backend [Express app: createApp]
+    R --> Ctl[Controllers<br/>HTTP + zod validation]
+    Ctl --> Svc[Services<br/>transitions, priority]
+    Svc --> Repo[Repository<br/>SQL]
+  end
+  Repo --> DB[(SQLite)]
+  St[express.static<br/>frontend/dist] -. production only .-> U
+```
+
+**Backend layers** (routes → controllers → services → repository):
+- **Controllers** handle HTTP only: they parse and validate input with zod, call
+  a service, and send JSON.
+- **Services** hold the business rules: the allowed status changes and the
+  priority score (`calculatePriority`, a pure function).
+- **Only the repository touches the database**, through prepared statements.
+
+**Errors** always have one shape, `{ "error": { "message": "…", "details": … } }`,
+with `details` optional. One error handler maps them to status codes:
+- **400:** validation, or malformed JSON
+- **404:** unknown order or route
+- **409:** a status change that isn't allowed
+- **500:** anything else. The message is generic; the cause is logged and never
+  sent to the client.
+
+The full list is in [docs/api.md](docs/api.md#errors).
+
+**`createApp(db, { now, staticDir })`** builds the app from an injected database
+and clock:
+- `server.ts` passes a real file and `new Date`.
+- Tests pass an in-memory database and a fixed time, so "today" is predictable.
+- `server.ts` reads the config first and fails fast on bad values.
+
+**In production**, `STATIC_DIR` points at `frontend/dist`. Express mounts
+`express.static` **after** the `/api` routes and the `/api` 404 handler, so an
+unknown `/api/...` path still gets the JSON error, never `index.html`.
+
+## Testing strategy
+
+**372 automated tests:** 165 backend (Jest, 10 files) and 207 frontend (Vitest,
+12 files). All pass, counted on 2026-12-04.
+
+| Side | Level | What | Files |
+|---|---|---|---|
+| Backend | Unit | The priority formula (pure function), the service rules (with an in-memory fake repository), config parsing | `priority`, `order.service`, `config` |
+| Backend | Integration, real SQLite in memory | Schema and constraints, repository queries, seeding, startup | `database`, `order.repository`, `seed`, `startup` |
+| Backend | Integration, HTTP | The whole app through `createApp` and supertest: status codes, error shapes, paging, sorting, static serving | `orders.api`, `health`, `static` |
+| Frontend | Unit | API client (with `fetch` mocked), Pinia store, transition and form rules, date helpers, CSS token contrast and rules | `api/orders`, `stores/orders`, `domain/*`, `utils/date`, `styles/*` |
+| Frontend | Component | Form, list and badges mounted in jsdom with Vue Test Utils: validation, focus after each action, live-region text, paging and sorting | `CreateOrderForm`, `OrderList`, `PriorityBadge`, `App` |
+| Frontend | Accessibility | axe-core on the whole app in five states, plus structure checks (lang, one h1, labels, landmarks) | `a11y` |
+
+How the tests stay reliable:
+- **Injected clock and in-memory database.** `createApp(db, { now })` and the
+  service's `clock` let tests fix "today". Each backend test opens a fresh
+  `:memory:` database, so tests don't share state.
+- **Timezone tests:**
+  - The form's "today" uses the browser's local date. Its tests run near
+    midnight in other timezones.
+  - Priority counts days in UTC. Its tests cross a DST change and a leap day.
+- **Accessibility checks:** the contrast test reads the colours from
+  `base.css`, so a colour change that breaks WCAG AA fails CI. jsdom can't
+  compute colours, so axe runs with its contrast rule off.
+- **Checking that tests fail when the code is broken.** In #5, #6, #8 and #9,
+  the code was broken on purpose to confirm the tests caught it, then restored
+  (never committed):
+  - **#5:** one broken assertion made `npm test` exit with code 1.
+  - **#6:** the local-date helper switched to UTC.
+  - **#8:** a weaker colour, a missing label, and the old focus code.
+  - **#9:** day counting in local time, and the rounding guard removed.
+- **No end-to-end browser tests.** Browser checks were manual (below).
+
+**CI** (`.github/workflows/ci.yml`) has two jobs, `backend` and `frontend`. Each
+runs `npm ci`, lint, test and build on every pull request and every push to
+`main`. A repository ruleset on `main` is configured to require a pull request
+and both checks before merging, and it blocks force pushes.
+
+**Manual checks done so far:**
+- headless Chrome at 320, 375, 768 and 1280px: no sideways page scroll, all
+  controls at least 44px, tab order and focus ring on every stop, reduced
+  motion (#8)
+- the priority-sorted list at 320 and 1280px (#9)
+- the live deploy: the seeded orders load, creating an order, changing a
+  status, and the JSON 404 (#7)
+- these setup steps on a fresh clone (#10)
+
+**Pending:** a VoiceOver walkthrough (#13).
+
+## Scalability
+
+**Today:**
+- **Paging everywhere:** `limit` defaults to 20 and is capped at 100, so no
+  request returns the whole table.
+- **Indexes** on `status` and `due_date`, the filter and the default sort.
+- **Prepared statements,** created once per app and reused.
+- **A stateless API** apart from the database: no sessions or in-memory state.
+  Every request can be served from the SQLite file alone.
+
+**Next steps, as load grows:**
+
+| Step | What it gives | Trade-off |
+|---|---|---|
+| **Postgres** behind the repository | A managed, shared database with backups and concurrent writers. Only `backend/src/repositories/` and schema migrations change; services, controllers and the API stay as they are. | Another service to run and pay for, and async queries instead of synchronous ones. |
+| **Several app instances** behind a load balancer | More requests per second, and no single point of failure. Possible only **after** the database is external: SQLite is a local file. | Logs and metrics need collecting from several places. |
+| **Caching** list responses: HTTP `ETag`/`Cache-Control`, or a short-TTL cache (seconds) keyed by query | Fewer identical queries when many people watch the same list. Worth it only when reads far outnumber writes and the database is the bottleneck. | Lists can be slightly stale, and creates and status changes must invalidate the cache. |
+| **Priority sort in the database** | Today `sort=priority` scores the whole filtered set in memory. It could move to an SQL expression (`julianday`) or to a precomputed column with an index, refreshed daily ([details](docs/api.md#sorting-by-priority-limits)). | The formula then lives in SQL too, or a daily job has to run. |
+| **Background jobs** | Imports, notifications and the daily priority refresh, off the request path. | A queue and workers to run and monitor. |
+
+## Microservices path
+
+**Start as a modular monolith**, which is what this is. One team, one deploy,
+and one database transaction for each change are the cheapest setup. The layers
+(routes, controllers, services, repository) already mark where the module could
+be cut out later.
+
+**What would split first:** integrations with other systems, such as a MES on
+the shop floor or a company-wide ERP. They are slow, they fail in their own
+ways, and they scale differently from the orders core. A separate
+**integrations service** would keep their outages away from planners using the
+dashboard.
+
+**How the parts would talk:**
+- **Events from the orders service:** `OrderCreated` and
+  `OrderStatusChanged`, written to an outbox table in the same transaction as
+  the change, so no event is lost.
+- **Other services subscribe** instead of calling the orders API in a loop.
+- **An API gateway** in front of the services for routing, authentication and
+  rate limits.
+
+**Trade-offs, honestly:**
+- **More to operate:** several deploys, centralised logs, tracing and
+  monitoring.
+- **Eventual consistency:** another service sees a status change a moment
+  later, not in the same transaction.
+- **Network failures** between services must be handled: retries, and
+  idempotent consumers.
+
+It's worth it only with several teams, or parts with clearly different load or
+reliability needs. At this module's size, it isn't yet.
+
+## AI Usage Log
+
+Claude Code (Anthropic's coding agent) wrote most of the code under my
+direction. Each issue started in plan mode: Claude Code proposed a plan, I
+reviewed it and approved or changed it, and I approved the commands it ran.
+A separate Claude chat session acted as reviewer and drafted many of the
+prompts I sent; those entries are marked "Drafted with Claude (chat) acting as
+reviewer" in the log. The Impeccable skill (v4.13.0,
+github.com/pbakaus/impeccable) was used for design guidance only in #8; none
+of its scripts were run.
+
+| Date | Issue | What it was for | Entry |
+|---|---|---|---|
+| 2026-12-03 | — | Creating the labels and issues, and refining the backlog | [Backlog](docs/ai-log.md#2026-12-03-backlog-creation-and-refinement) |
+| 2026-12-03 | #1 | Repo setup: CLAUDE.md, .gitignore, AI log template | [Project setup](docs/ai-log.md#2026-12-03-project-setup-1) |
+| 2026-12-03 | #2 | Backend and frontend skeletons, lint/test/build, CI | [Skeleton + CI](docs/ai-log.md#2026-12-03-skeleton--ci-2) |
+| 2026-12-03 | #3 | SQLite schema, repository, service, seed | [Data layer](docs/ai-log.md#2026-12-03-orders-data-layer-3) |
+| 2026-12-03 | #4 | Orders API: validation, routes, error handler, API docs | [Orders API](docs/ai-log.md#2026-12-03-orders-api-4) |
+| 2026-12-03 | #5 | API client, Pinia store, paged order list | [Order list](docs/ai-log.md#2026-12-03-frontend-order-list-5) |
+| 2026-12-04 | #6 | Create form and status buttons | [Create and status](docs/ai-log.md#2026-12-04-create-form-and-status-update-6) |
+| 2026-12-04 | #7 | Config, static serving and seed on boot for one Render service | [Deploy (code)](docs/ai-log.md#2026-12-04-deploy-to-render-as-one-web-service-7) |
+| 2026-12-04 | #7 | First deploy: live URL and deploy notes | [Deploy (live)](docs/ai-log.md#2026-12-04-deploy-to-render-7) |
+| 2026-12-04 | #8 | Design pass, then accessibility and small screens | [Accessibility](docs/ai-log.md#2026-12-04-accessibility-and-responsive-pass-with-a-design-pass-8) |
+| 2026-12-04 | #9 | Priority score: formula, API sort, badge | [Priority](docs/ai-log.md#2026-12-04-priority-score-9) |
+| 2026-12-04 | #10, #11 | This README | [README](docs/ai-log.md#2026-12-04-readme-10-11) |
+
+The verbatim prompts, the output summaries, and my "What I did with it" notes are
+in [docs/ai-log.md](docs/ai-log.md).
+
+## Stakeholder summary
+
+TODO (Fahmi): written in my own words, issue #12
 
 ## Assumptions
 
-- **"Today" means today in UTC.** A new order's `dueDate` must not be before
-  today, using the server's current date in UTC. Near midnight this can differ
-  from a user's local date by one day.
+- **"Today" is the UTC date.** A new order's due date must not be before today,
+  and the priority score counts days from today, both using the server's date
+  in UTC. Near midnight this can differ from a user's local date by one day. The
+  form checks against the browser's local date first, but the server's check
+  is the one that counts.
+- **Due dates in the past are rejected** when creating an order: a past due
+  date is most likely a typo.
+- **New orders start as Pending.** The server sets the ID, status and
+  timestamps.
+- **Only the status can be changed** after creation (`PATCH` takes `status` and
+  nothing else). The allowed moves:
+  - Pending to In Progress
+  - In Progress to Pending
+  - In Progress to Completed
 
-See also: [API reference](docs/api.md), [data model](docs/data-model.md), [deployment](docs/deploy.md).
+  Completed is final. Anything else, including a change to the same status, is
+  rejected with 409.
+- **The order ID is the database `id`.** There is no separate order number.
+- **Quantities are whole numbers above 0.** Product names are 1–100 characters
+  after trimming.
+- **Default list order** is due date, then ID, so pages are stable.
+- **Seed data** is six sample orders with dates relative to the day of seeding.
+  It only fills an empty database.
+- **One kind of user, no sign-in.** Anyone who can open the app can create and
+  update orders.
+
+## Known limitations
+
+- **No authentication or roles** (JWT auth is #14).
+- **The free hosting tier sleeps** after 15 minutes without traffic (about a
+  minute to wake), and **data resets** to the seed data on every restart or
+  redeploy. The SQLite file isn't persistent there ([deploy](docs/deploy.md)).
+- **A wrong HTTP method returns 404, not 405** (for example
+  `DELETE /api/orders/1`).
+- **Under the priority sort, a completed order keeps its place** until the list
+  reloads. Its badge changes to "—" at once.
+- **The priority sort runs in memory** over every matching order. That's fine
+  for thousands of orders, not millions (see [Scalability](#scalability)).
+- **`npm audit` warnings, all dev-only:**
+  - **backend:** 18 moderate, in the Jest test runner's dependencies (`glob`,
+    `minimatch`, `babel-plugin-istanbul`, `test-exclude` and other `@jest/*`
+    packages)
+  - **frontend:** 5 moderate, in `@vue/test-utils`' dependencies (`js-beautify`,
+    `editorconfig`, `glob`, `minimatch`)
+
+  `npm audit --omit=dev` reports **0** in both packages, so nothing that ships is
+  affected. The suggested fix needs `npm audit fix --force` and a breaking Jest
+  change, so it hasn't been applied.
+- **After "Try again" succeeds, keyboard focus drops** to the page
+  ([accessibility](docs/accessibility.md#known-gaps)).
+- **Not tested yet:** VoiceOver and other screen readers (pending, #13), Windows
+  forced-colours mode, and browsers other than Chrome.
+
+## How this was built
+
+I built a throwaway practice version first, in a separate private repository, to
+learn the tools (Claude Code, the stack, CI and Render) after a break from coding.
+This repository was then rebuilt from scratch as the real submission: no code was
+copied across, so the commit history, timestamps and AI Usage Log reflect this run
+only.
+
+Time spent on this repository: about 5 hours of focused work between 2 December 2026
+and 3 December 2026 estimated from commit timestamps and my own time log.

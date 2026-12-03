@@ -756,3 +756,109 @@ changes.
 Lint, tests (backend 165, frontend 207) and the build pass.
 
 **What I did with it:** I chose the formula weights myself: 0.7 for urgency and 0.3 for quantity, over the 0.6/0.4 used in the practice run, after comparing both on the seed data. With 0.7/0.3 any overdue order is always High, and a large order far in the future can't outrank an urgent one; with 0.6/0.4 a small overdue order showed as only Medium. I recorded the formula and the reasoning in CLAUDE.md before any code was written. I kept the score computed on read rather than stored, and asked for it to be described as a rule-based heuristic, not machine learning. I included sorting by priority and accepted its documented limits: the in-memory sort, and a completed row staying in place until the next load, because fixing that would break the focus handling from #6. Claude Code found and fixed a float rounding bug (77.5 coming out as 77.4999…) and showed the tests fail when the fix is removed.
+
+## 2026-12-04: README (#10, #11)
+
+**Prompt (verbatim):**
+
+> Issues #10 and #11: README. Plan mode first — show me the outline before writing.
+>
+> Context: read every file in docs/, CLAUDE.md, both package.json files, the CI
+> workflow, and the code you need to verify claims. Rule: document only what exists
+> and is true. Run every command you put in the setup section to confirm it works.
+> Where you can't verify something, mark it for me rather than guessing. Do NOT
+> write the stakeholder paragraph (#12) — leave the heading with a placeholder.
+>
+> Branch: git checkout main && git pull, then docs/10-11-readme.
+>
+> Keep the README readable (aim for one scroll per section); link to docs/*.md for
+> detail instead of repeating it. Sections, in this order:
+>
+> 1. Title, one-line summary, live URL (with the free-tier sleep note), and the
+>    screenshot from docs/screenshots/ (alt text describing it).
+> 2. Features: what a manager can do; mention the priority score as a rule-based
+>    heuristic linking to docs/api.md for the formula (don't repeat the formula).
+> 3. Setup: prerequisites (Node 24, `nvm use` reads .nvmrc), clone, backend
+>    (npm ci, npm run seed, npm run dev), frontend (npm ci, npm run dev), open the
+>    URL; running tests, lint and build; a local production run; a table of
+>    environment variables with defaults (PORT, DATABASE_PATH, STATIC_DIR,
+>    SEED_ON_BOOT). Note that seed dates are relative to the day you seed.
+> 4. Technical choices, each with a one-line reason: Vue 3 + Pinia + TypeScript,
+>    Express 5, better-sqlite3, zod, Jest + supertest, Vitest + Vue Test Utils,
+>    Node 24 LTS, one Render service, CSS only (no UI library), no client router
+>    and no SPA fallback, axe-core as a dev-only check. Merge style: check git log
+>    and state which style the repo actually uses.
+> 5. Architecture: a Mermaid diagram (browser -> Vue components -> Pinia store ->
+>    API client -> Express routes -> controllers -> services -> repository ->
+>    SQLite), the backend layer rules, the error shape, the createApp factory with
+>    injected database and clock, and how Express serves the built frontend in
+>    production.
+> 6. Testing strategy: what is unit vs integration on each side, the injected
+>    clock and in-memory database, timezone tests, the contrast and axe tests, CI
+>    (two jobs, required checks gating merges), and that each issue confirmed tests
+>    fail when the code is broken. Give real test counts from running the suites
+>    now. List manual checks done, and say VoiceOver is pending for #13.
+> 7. Scalability: today (pagination with a max limit, indexes on status and
+>    due_date, prepared statements, stateless API apart from the database) vs next
+>    steps with trade-offs: Postgres via the repository seam, multiple instances
+>    behind a load balancer once the database is external, caching (HTTP caching
+>    / ETags or a short-TTL cache on list queries, and when it's worth it), the
+>    priority sort moved into SQL or a precomputed column, background jobs.
+> 8. Microservices / distributed path: start as a modular monolith (why), then
+>    what would split first (e.g. orders vs integrations with MES/ERP), events
+>    such as OrderCreated and OrderStatusChanged, an API gateway, and honest
+>    trade-offs (operational cost, consistency). Keep it short and specific.
+> 9. AI Usage Log — this exact heading. A short paragraph on how AI was used:
+>    Claude Code wrote most of the code under my direction, in plan mode, with me
+>    reviewing plans and approving commands; a separate Claude chat session acted
+>    as reviewer and drafted many of the prompts I sent (marked in the log);
+>    Impeccable v4.13.0 used for design guidance only. Then a table with one row
+>    per entry in docs/ai-log.md (date, issue, what it was for, link to the
+>    entry). Then a link to docs/ai-log.md for the verbatim prompts, outputs and
+>    "What I did with it" notes. Don't add judgement lines in my voice.
+> 10. Stakeholder summary — heading with the placeholder "TODO (Fahmi): written in
+>     my own words, issue #12".
+> 11. Assumptions: collect them from CLAUDE.md and docs (UTC "today", past due
+>     dates rejected, status-only PATCH and transition rules, Order ID = id,
+>     seed data, single user / no auth).
+> 12. Known limitations: no auth; free-tier sleep and data reset; 404 rather than
+>     405 for wrong methods; a completed row stays in place under priority sort
+>     until reload; in-memory priority sort; npm audit findings (run npm audit in
+>     both packages and state accurately what they are and whether they're
+>     dev-only); VoiceOver pending; forced colours and other browsers not tested.
+> 13. How this was built: placeholder lines for me: "TODO (Fahmi): prototyped in a
+>     separate practice repo first; this repo was rebuilt from scratch", and
+>     "TODO (Fahmi): actual time spent and what was cut".
+>
+> Commits (small, docs): one per group of sections is fine. Update the AI log with
+> this prompt verbatim plus the "Drafted with Claude (chat) acting as reviewer; I
+> reviewed it before sending." line and a TODO for "What I did with it". Do not push
+> until I say "push". The PR body should use "Closes #10" and "Closes #11" only if
+> every checklist item on each issue is done; otherwise "Refs".
+
+Drafted with Claude (chat) acting as reviewer; I reviewed it before sending.
+
+**Follow-up after the plan (verbatim):**
+
+> Approved with changes:
+> 1. #5 did have a break-and-confirm check: your #5 report said you broke one
+>    assertion and npm test exited with code 1. Include #5 and drop that CHECK.
+> 2. Prerequisites: "Node 24 (if you use nvm, `nvm use` reads .nvmrc)". No CHECK.
+> 3. Node 24 reason: "current LTS (Node 25 is end-of-life); Render also uses 24".
+> 4. CI gate wording: say the ruleset is configured to require the backend and
+>    frontend checks before merging. Don't claim it was proven; I'll test the gate
+>    with a throwaway PR in #13.
+> 5. Go ahead with the headless-Chrome screenshot (docs/screenshots/dashboard.png).
+> Everything else as planned.
+
+**Output summary:** Claude Code checked the facts before writing: the merge
+style (merge commits), the `protect-main` ruleset (read-only), CI, the
+indexes, the config defaults and `npm audit` in both packages. It flagged
+that `docs/screenshots/` didn't exist and captured one with headless Chrome.
+
+It ran every setup command on a fresh clone of `main`: install, seed, both dev
+servers, tests (165 + 207), lint, build and the local production run. Then it
+wrote the README in four commits and left placeholders for #12 and "How this
+was built".
+
+**What I did with it:** I set the README structure and its rules: document only what exists, run every setup command before writing it down, and link to docs/ instead of repeating detail. I chose to keep the full prompts in docs/ai-log.md with a linked table in the README's AI Usage Log section. I reviewed the plan and corrected five points: #5 did have a break-and-confirm check; nvm is optional; the real reason for Node 24 is that it's the current LTS (Render using it is a bonus); the CI gate is described as "configured to require" because I haven't proven it with a failing PR yet; and a fresh screenshot was captured. Claude Code ran the setup from a fresh clone of main and all steps passed. I left the stakeholder paragraph and the "How this was built" section to write myself.
