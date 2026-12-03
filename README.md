@@ -268,8 +268,96 @@ dashboard.
 It's worth it only with several teams, or parts with clearly different load or
 reliability needs. At this module's size, it isn't yet.
 
+## AI Usage Log
+
+Claude Code (Anthropic's coding agent) wrote most of the code under my
+direction. Each issue started in plan mode: Claude Code proposed a plan, I
+reviewed it and approved or changed it, and I approved the commands it ran.
+A separate Claude chat session acted as reviewer and drafted many of the
+prompts I sent; those entries are marked "Drafted with Claude (chat) acting as
+reviewer" in the log. The Impeccable skill (v4.13.0,
+github.com/pbakaus/impeccable) was used for design guidance only in #8; none
+of its scripts were run.
+
+| Date | Issue | What it was for | Entry |
+|---|---|---|---|
+| 2026-12-03 | — | Creating the labels and issues, and refining the backlog | [Backlog](docs/ai-log.md#2026-12-03-backlog-creation-and-refinement) |
+| 2026-12-03 | #1 | Repo setup: CLAUDE.md, .gitignore, AI log template | [Project setup](docs/ai-log.md#2026-12-03-project-setup-1) |
+| 2026-12-03 | #2 | Backend and frontend skeletons, lint/test/build, CI | [Skeleton + CI](docs/ai-log.md#2026-12-03-skeleton--ci-2) |
+| 2026-12-03 | #3 | SQLite schema, repository, service, seed | [Data layer](docs/ai-log.md#2026-12-03-orders-data-layer-3) |
+| 2026-12-03 | #4 | Orders API: validation, routes, error handler, API docs | [Orders API](docs/ai-log.md#2026-12-03-orders-api-4) |
+| 2026-12-03 | #5 | API client, Pinia store, paged order list | [Order list](docs/ai-log.md#2026-12-03-frontend-order-list-5) |
+| 2026-12-04 | #6 | Create form and status buttons | [Create and status](docs/ai-log.md#2026-12-04-create-form-and-status-update-6) |
+| 2026-12-04 | #7 | Config, static serving and seed on boot for one Render service | [Deploy (code)](docs/ai-log.md#2026-12-04-deploy-to-render-as-one-web-service-7) |
+| 2026-12-04 | #7 | First deploy: live URL and deploy notes | [Deploy (live)](docs/ai-log.md#2026-12-04-deploy-to-render-7) |
+| 2026-12-04 | #8 | Design pass, then accessibility and small screens | [Accessibility](docs/ai-log.md#2026-12-04-accessibility-and-responsive-pass-with-a-design-pass-8) |
+| 2026-12-04 | #9 | Priority score: formula, API sort, badge | [Priority](docs/ai-log.md#2026-12-04-priority-score-9) |
+| 2026-12-04 | #10, #11 | This README | [README](docs/ai-log.md#2026-12-04-readme-10-11) |
+
+The verbatim prompts, the output summaries, and my "What I did with it" notes are
+in [docs/ai-log.md](docs/ai-log.md).
+
+## Stakeholder summary
+
+TODO (Fahmi): written in my own words, issue #12
+
 ## Assumptions
 
-- **"Today" means today in UTC.** A new order's `dueDate` must not be before
-  today, using the server's current date in UTC. Near midnight this can differ
-  from a user's local date by one day.
+- **"Today" is the UTC date.** A new order's due date must not be before today,
+  and the priority score counts days from today, both using the server's date
+  in UTC. Near midnight this can differ from a user's local date by one day. The
+  form checks against the browser's local date first, but the server's check
+  is the one that counts.
+- **Due dates in the past are rejected** when creating an order: a past due
+  date is most likely a typo.
+- **New orders start as Pending.** The server sets the ID, status and
+  timestamps.
+- **Only the status can be changed** after creation (`PATCH` takes `status` and
+  nothing else). The allowed moves:
+  - Pending to In Progress
+  - In Progress to Pending
+  - In Progress to Completed
+
+  Completed is final. Anything else, including a change to the same status, is
+  rejected with 409.
+- **The order ID is the database `id`.** There is no separate order number.
+- **Quantities are whole numbers above 0.** Product names are 1–100 characters
+  after trimming.
+- **Default list order** is due date, then ID, so pages are stable.
+- **Seed data** is six sample orders with dates relative to the day of seeding.
+  It only fills an empty database.
+- **One kind of user, no sign-in.** Anyone who can open the app can create and
+  update orders.
+
+## Known limitations
+
+- **No authentication or roles** (JWT auth is #14).
+- **The free hosting tier sleeps** after 15 minutes without traffic (about a
+  minute to wake), and **data resets** to the seed data on every restart or
+  redeploy. The SQLite file isn't persistent there ([deploy](docs/deploy.md)).
+- **A wrong HTTP method returns 404, not 405** (for example
+  `DELETE /api/orders/1`).
+- **Under the priority sort, a completed order keeps its place** until the list
+  reloads. Its badge changes to "—" at once.
+- **The priority sort runs in memory** over every matching order. That's fine
+  for thousands of orders, not millions (see [Scalability](#scalability)).
+- **`npm audit` warnings, all dev-only:**
+  - **backend:** 18 moderate, in the Jest test runner's dependencies (`glob`,
+    `minimatch`, `babel-plugin-istanbul`, `test-exclude` and other `@jest/*`
+    packages)
+  - **frontend:** 5 moderate, in `@vue/test-utils`' dependencies (`js-beautify`,
+    `editorconfig`, `glob`, `minimatch`)
+
+  `npm audit --omit=dev` reports **0** in both packages, so nothing that ships is
+  affected. The suggested fix needs `npm audit fix --force` and a breaking Jest
+  change, so it hasn't been applied.
+- **After "Try again" succeeds, keyboard focus drops** to the page
+  ([accessibility](docs/accessibility.md#known-gaps)).
+- **Not tested yet:** VoiceOver and other screen readers (pending, #13), Windows
+  forced-colours mode, and browsers other than Chrome.
+
+## How this was built
+
+TODO (Fahmi): prototyped in a separate practice repo first; this repo was rebuilt from scratch.
+
+TODO (Fahmi): actual time spent and what was cut.
