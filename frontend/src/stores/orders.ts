@@ -7,7 +7,7 @@ import {
   updateOrderStatus,
   type NewOrderInput,
 } from '../api/orders';
-import type { ListMeta, Order, OrderStatus } from '../types/order';
+import type { ListMeta, Order, OrderSort, OrderStatus } from '../types/order';
 
 export const PAGE_SIZE = 20;
 
@@ -42,6 +42,8 @@ export const useOrdersStore = defineStore('orders', () => {
   const errorMessage = ref('');
   /** Page asked for most recently; "Try again" fetches this page. */
   const requestedPage = ref(1);
+  /** Sort for every list request: paging, Try again and refreshes keep it. */
+  const sort = ref<OrderSort>('due');
 
   /** Orders with a status change in flight. */
   const savingIds = ref(new Set<number>());
@@ -80,7 +82,11 @@ export const useOrdersStore = defineStore('orders', () => {
     }
 
     try {
-      const result = await listOrders({ limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
+      const result = await listOrders({
+        limit: PAGE_SIZE,
+        offset: (page - 1) * PAGE_SIZE,
+        sort: sort.value,
+      });
       if (request !== latestRequest) {
         return;
       }
@@ -94,6 +100,12 @@ export const useOrdersStore = defineStore('orders', () => {
       errorMessage.value = error instanceof ApiError ? error.message : FALLBACK_ERROR_MESSAGE;
       loadState.value = 'error';
     }
+  }
+
+  /** Changes the sort and loads page 1 with it. */
+  function setSort(next: OrderSort): Promise<void> {
+    sort.value = next;
+    return fetchOrders(1);
   }
 
   function isSaving(id: number): boolean {
@@ -140,6 +152,8 @@ export const useOrdersStore = defineStore('orders', () => {
     loadState,
     errorMessage,
     requestedPage,
+    sort,
+    setSort,
     currentPage,
     totalPages,
     hasPrevious,

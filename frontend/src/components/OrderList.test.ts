@@ -77,7 +77,7 @@ describe('OrderList', () => {
     await flushPromises();
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(String(fetchMock.mock.calls[1]?.[0])).toBe('/api/orders?limit=20&offset=0');
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe('/api/orders?limit=20&offset=0&sort=due');
     expect(w.find('[role="alert"]').exists()).toBe(false);
     expect(w.findAll('tbody tr')).toHaveLength(3);
   });
@@ -148,7 +148,7 @@ describe('OrderList', () => {
     const w = await mountList();
 
     expect(w.get('[data-test="range"]').text()).toBe('Showing 1–20 of 46');
-    expect(liveRegion(w)).toBe('Loaded 20 of 46 orders');
+    expect(liveRegion(w)).toBe('Loaded 20 of 46 orders, sorted by due date');
   });
 
   it('disables Previous on the first page and moves forward with Next', async () => {
@@ -162,7 +162,7 @@ describe('OrderList', () => {
     await button(w, 'Next').trigger('click');
     await flushPromises();
 
-    expect(String(fetchMock.mock.calls[1]?.[0])).toBe('/api/orders?limit=20&offset=20');
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe('/api/orders?limit=20&offset=20&sort=due');
     expect(w.get('[data-test="range"]').text()).toBe('Showing 21–40 of 46');
     expect(button(w, 'Previous').attributes('disabled')).toBeUndefined();
   });
@@ -205,6 +205,70 @@ describe('OrderList', () => {
     expect(w.get('[role="alert"]').text()).toContain('Internal server error');
     expect(w.findAll('tbody tr')).toHaveLength(20);
     expect(w.get('[data-test="range"]').text()).toBe('Showing 1–20 of 46');
+  });
+});
+
+describe('OrderList sort control', () => {
+  const sortSelect = (w: VueWrapper) => w.get<HTMLSelectElement>('select[data-test="sort"]');
+
+  it('has a visible "Sort by" label and two options, due date first', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makePage(makeOrders(2), 2)));
+    const w = await mountList();
+
+    const select = sortSelect(w);
+    expect(w.get(`label[for="${select.attributes('id')}"]`).text()).toBe('Sort by');
+    expect(select.findAll('option').map((o) => [o.attributes('value'), o.text()])).toEqual([
+      ['due', 'Due date'],
+      ['priority', 'Priority'],
+    ]);
+    expect(select.element.value).toBe('due');
+  });
+
+  it('reloads page 1 sorted by priority and announces it', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(makePage(makeOrders(20), 46, 0)))
+      .mockResolvedValueOnce(jsonResponse(makePage(makeOrders(20, 21), 46, 20)));
+    const w = await mountList();
+    await button(w, 'Next').trigger('click');
+    await flushPromises();
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(makePage(makeOrders(20), 46, 0)));
+    await sortSelect(w).setValue('priority');
+    await flushPromises();
+
+    expect(String(fetchMock.mock.calls[2]?.[0])).toBe('/api/orders?limit=20&offset=0&sort=priority');
+    expect(w.get('[data-test="range"]').text()).toBe('Showing 1–20 of 46');
+    expect(liveRegion(w)).toBe('Loaded 20 of 46 orders, sorted by priority');
+    expect(sortSelect(w).element.value).toBe('priority');
+  });
+
+  it('keeps the sort when paging', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makePage(makeOrders(20), 46, 0)));
+    const w = await mountList();
+    await sortSelect(w).setValue('priority');
+    await flushPromises();
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(makePage(makeOrders(20, 21), 46, 20)));
+    await button(w, 'Next').trigger('click');
+    await flushPromises();
+
+    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toBe(
+      '/api/orders?limit=20&offset=20&sort=priority',
+    );
+    expect(liveRegion(w)).toBe('Loaded 20 of 46 orders, sorted by priority');
+  });
+
+  it('keeps focus on the select after a change', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makePage(makeOrders(2), 2)));
+    wrapper = mount(OrderList, { attachTo: document.body });
+    await flushPromises();
+
+    const select = sortSelect(wrapper);
+    select.element.focus();
+    await select.setValue('priority');
+    await flushPromises();
+
+    expect(document.activeElement).toBe(select.element);
   });
 });
 
@@ -460,7 +524,7 @@ describe('OrderList status buttons', () => {
     expect(w.get('[role="alert"]').text()).toBe(
       'Order 4 was not changed: Cannot change status from Completed to In Progress. The list has been refreshed.',
     );
-    expect(String(fetchMock.mock.calls[2]?.[0])).toBe('/api/orders?limit=20&offset=0');
+    expect(String(fetchMock.mock.calls[2]?.[0])).toBe('/api/orders?limit=20&offset=0&sort=due');
     expect(statusCell(w, 4).text()).toBe('Completed');
     expect(row(w, 4).findAll('button')).toHaveLength(0);
     expect(document.activeElement).toBe(statusCell(w, 4).element);

@@ -124,6 +124,16 @@ describe('axe: no serious or critical violations', () => {
     expect(await seriousViolations()).toEqual([]);
   });
 
+  it('sorted by priority', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 4)));
+    const w = await mountApp();
+
+    await w.get('select').setValue('priority');
+    await flushPromises();
+
+    expect(await seriousViolations()).toEqual([]);
+  });
+
   it('with orders: no violations of any impact', async () => {
     fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 4)));
     await mountApp();
@@ -168,6 +178,16 @@ describe('page structure', () => {
       expect(label?.textContent?.trim(), `label for #${input.id}`).toBeTruthy();
       expect(label?.classList.contains('visually-hidden')).toBe(false);
     }
+  });
+
+  it('labels the sort control', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makePage(ROWS, 4)));
+    await mountApp();
+
+    const select = document.querySelector('select');
+    expect(document.querySelector(`label[for="${select?.id}"]`)?.textContent?.trim()).toBe(
+      'Sort by',
+    );
   });
 
   it('makes the scrollable table region focusable and named', async () => {

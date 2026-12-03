@@ -135,9 +135,13 @@ region. Making the region `position: relative` fixed it.
 1. Product Name, Quantity, Due Date. Chrome's date input has inner stops for day,
    month, year and the calendar button.
 2. Create order.
-3. The table region, so the table can be scrolled with the arrow keys.
-4. Each row's action buttons, in row order. Completed rows have none.
-5. Previous and Next, when enabled.
+3. "Sort by" (#9), next to the Orders heading.
+4. The table region, so the table can be scrolled with the arrow keys.
+5. Each row's action buttons, in row order. Completed rows have none.
+6. Previous and Next, when enabled.
+
+The list above was checked in Chrome for #8. Step 3 was added in #9 and follows
+from the DOM order.
 
 There are no keyboard traps. Tab passed through every stop in order, and after
 the last one headless Chrome wrapped back to the first input. Shift+Tab wasn't
@@ -158,6 +162,7 @@ button: with that part focused, the input matches neither `:focus-visible` nor
 | Create, server error or no connection | Stays on Create order | The button is `aria-disabled` while saving, not `disabled`, so focus isn't dropped. The alert is announced. |
 | Status button (Start, Complete, Back to Pending) | That row's status cell | Never the next action button. Completed is final, so a quick second Enter must not complete the order. Tab from the cell reaches the row's first button. |
 | Status change rejected (409) and the row left the page | The table region | The row is gone; the region is the nearest stable place. |
+| Sort by: choose Due date or Priority | Stays on the select | Page 1 reloads with the new sort. The live region announces "Loaded N of M orders, sorted by priority" (or "by due date"). |
 | Next or Previous | Stays on the pressed button | While loading, the buttons are `aria-disabled`, not `disabled`. A second press is ignored. |
 | Next to the last page or Previous to the first | The other paging button | The pressed button is now disabled. The other one is next to it, and its action is reversible. The table region would move the user further from what they were doing. |
 | Paging with both buttons disabled afterwards (the total shrank) | The table region | No paging button is left. |
@@ -216,6 +221,12 @@ The same file has cheap structure checks:
 - the reduced-motion block
 
 ## Known gaps
+
+- **A completed order doesn't move when sorted by priority.** Its row updates
+  in place (the #6 behaviour) and shows "No priority", but it moves to the end
+  only on the next load (paging, changing the sort, or a create). Moving it at
+  once would pull the row away from the focused status cell. Start and Back to
+  Pending don't change the score.
 
 - **VoiceOver: pending (#13).** No screen reader testing has been done yet. The
   ARIA here is checked by axe and by tests, not by listening.

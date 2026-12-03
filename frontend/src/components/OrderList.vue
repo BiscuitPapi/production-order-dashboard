@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { allowedTransitions } from '../domain/transitions';
 import { useOrdersStore } from '../stores/orders';
-import type { Order, OrderStatus } from '../types/order';
+import { ORDER_SORTS, type Order, type OrderSort, type OrderStatus } from '../types/order';
 import { formatDueDate } from '../utils/date';
 import PriorityBadge from './PriorityBadge.vue';
 import StatusBadge from './StatusBadge.vue';
@@ -42,8 +42,26 @@ const announcement = computed(() => {
   }
   return isEmpty.value
     ? 'No orders yet'
-    : `Loaded ${store.orders.length} of ${total.value} orders`;
+    : `Loaded ${store.orders.length} of ${total.value} orders, sorted by ${SORT_LABELS[store.sort].toLowerCase()}`;
 });
+
+/** Option text for each sort; also used in the "Loaded …" announcement. */
+const SORT_LABELS: Record<OrderSort, string> = {
+  due: 'Due date',
+  priority: 'Priority',
+};
+
+function isOrderSort(value: string): value is OrderSort {
+  return (ORDER_SORTS as readonly string[]).includes(value);
+}
+
+/** Reloads page 1 with the new sort. Focus stays on the select. */
+function onSortChange(event: Event): void {
+  const { value } = event.target as HTMLSelectElement;
+  if (isOrderSort(value)) {
+    void store.setSort(value);
+  }
+}
 
 function actionLabel(order: Order, target: OrderStatus): string {
   return `${ACTION_LABELS[target]} order ${order.id}: ${order.productName}`;
@@ -112,9 +130,28 @@ onMounted(() => {
     class="orders panel"
     aria-labelledby="orders-heading"
   >
-    <h2 id="orders-heading">
-      Orders
-    </h2>
+    <div class="orders__header">
+      <h2 id="orders-heading">
+        Orders
+      </h2>
+      <div class="sort">
+        <label for="orders-sort">Sort by</label>
+        <select
+          id="orders-sort"
+          :value="store.sort"
+          data-test="sort"
+          @change="onSortChange"
+        >
+          <option
+            v-for="option in ORDER_SORTS"
+            :key="option"
+            :value="option"
+          >
+            {{ SORT_LABELS[option] }}
+          </option>
+        </select>
+      </div>
+    </div>
 
     <p
       role="status"
@@ -311,6 +348,37 @@ onMounted(() => {
   display: grid;
   gap: var(--space-4);
   min-width: 0;
+}
+
+.orders__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.sort {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.sort label {
+  font-weight: 600;
+}
+
+.sort select {
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-6) var(--space-2) var(--space-3);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.sort select:hover {
+  border-color: var(--color-text-muted);
 }
 
 .message {
