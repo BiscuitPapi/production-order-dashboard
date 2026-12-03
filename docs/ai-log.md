@@ -492,3 +492,59 @@ Drafted with Claude (chat) acting as reviewer; I reviewed it before sending.
 **Output summary:** Claude read eight Render docs pages (2026-12-04) and reported the Node version precedence (NODE_VERSION > .node-version > .nvmrc > engines), PORT defaulting to 10000, NODE_ENV=production being set at runtime only, the After CI Checks Pass rules (no deploy with zero or failing checks), and the free-tier limits, and flagged what it could not verify (a bare "24" in .nvmrc, HTTP health checks on Free). It flagged that the issue's SPA-fallback item conflicted with the prompt. It added readConfig (fail-fast ConfigError), optional static serving after the /api 404 (with a test that fails if the order is wrong), seeding on boot, and docs/deploy.md with settings, fallbacks and trade-offs; lint, 127 tests and build pass, and Render's build and start commands were run locally with curl checks.
 
 **What I did with it:** I scoped the deploy to one Render web service, where Express serves both the API and the built frontend, with seeding on boot. When Claude Code pointed out that the issue checklist asked for an SPA fallback, I decided against it: the app has no client-side router, so a fallback would only hide mistyped URLs. I had the issue edited to say so. I asked Claude Code to check the current Render docs before planning and to list anything it couldn't verify. For the two open points (the Node version from .nvmrc and HTTP health checks on the free tier), I had fallbacks written into docs/deploy.md. I made sure the docs state the trade-offs openly: the free instance sleeps, SQLite data resets and is reseeded, and there's no auth. [CHECK: I ran the local production build and checked /, /api/health, /api/orders, and /api/nope myself.]
+
+## 2026-12-04: Deploy to Render (#7)
+
+**What happened:** I created the Render service myself in the dashboard; no AI
+tool had access to Render. Build and start commands, health check path and
+environment variables came from docs/deploy.md (written in #7). Build
+succeeded first time.
+
+**What I did with it:** I created a new web service on Render, connected my
+GitHub account and chose the production-order-dashboard repo, picked the free
+instance type, and entered the build command, start command, health check
+path and the three environment variables (STATIC_DIR, DATABASE_PATH,
+SEED_ON_BOOT) from docs/deploy.md, without setting PORT or NODE_ENV. I checked
+the build log for the Node version and the seed message. On the live URL I
+checked that the 6 seeded orders load, created an order, changed an order's
+status, and confirmed /api/nope returns the JSON 404.
+
+**Wrap-up prompt (verbatim):**
+
+> Issue #7 wrap-up. Plan mode first.
+> Branch: git checkout main && git pull, then docs/7-live-url.
+>
+> 1. README: add the live URL near the top:
+>    https://production-order-dashboard.onrender.com
+>    Add one line: the free instance sleeps when idle, so the first load can take
+>    about a minute, and data resets to the seed data on restart or redeploy.
+>    Link docs/deploy.md.
+>
+> 2. docs/deploy.md: add a "First deploy (2026-12-04)" note with facts from the
+>    build log: Node 24.23.0 selected from .nvmrc (the bare "24" was accepted, so
+>    NODE_VERSION is not needed); better-sqlite3 installed with no compile step;
+>    startup logged "Seeded 6 orders." and served the API and frontend on Render's
+>    port. Health check path /api/health: <accepted / left empty because the free
+>    tier didn't allow it>. Auto-Deploy: <After CI Checks Pass / other>.
+>    Also note: npm ci reported 5 moderate audit warnings in the frontend and 18 in
+>    the backend; check with npm audit whether they are dev-only and say so
+>    accurately (don't run audit fix).
+>
+> 3. docs/ai-log.md: add an entry "Deploy to Render (#7)":
+>    **What happened:** I created the Render service myself in the dashboard; no AI
+>    tool had access to Render. Build and start commands, health check path and
+>    environment variables came from docs/deploy.md (written in #7). Build
+>    succeeded first time.
+>    **What I did with it:** I created a new web service on Render, connected my
+>    GitHub account and chose the production-order-dashboard repo, picked the free
+>    instance type, and entered the build command, start command, health check
+>    path and the three environment variables (STATIC_DIR, DATABASE_PATH,
+>    SEED_ON_BOOT) from docs/deploy.md, without setting PORT or NODE_ENV. I checked
+>    the build log for the Node version and the seed message. On the live URL I
+>    checked that the 6 seeded orders load, created an order, changed an order's
+>    status, and confirmed /api/nope returns the JSON 404.
+>
+> Commit as docs. On "push", open the PR with "Closes #7" only after confirming
+> every checklist item on the issue is done.
+
+**Output summary:** Claude asked for the two placeholders (the health check was accepted; Auto-Deploy is After CI Checks Pass) and ran the approved edit to issue #7's SPA-fallback item. It confirmed with `npm audit --omit=dev` that all audit warnings are dev-only (0 in production dependencies), then added the live URL to the README and a "First deploy" section to docs/deploy.md. It recommended "Refs #7" until the first auto-deploy after CI is seen.
