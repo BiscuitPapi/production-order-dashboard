@@ -93,3 +93,28 @@ A rule-based heuristic, not machine learning. Computed on read, never stored.
   future cannot outrank an urgent one (from 30 days out the score is at most 30).
 - Weights, caps and thresholds live as named constants in
   backend/src/services/priority.ts. Change them only with the owner's approval.
+### Authentication (#14)
+- Reads stay public: `GET /api/orders`, `GET /api/orders/:id`, `/api/health`.
+  Writes (`POST /api/orders`, `PATCH /api/orders/:id`) need
+  `Authorization: Bearer <token>`. Auth runs before validation.
+- One demo user from env: `AUTH_USERNAME` and `AUTH_PASSWORD`; no users table.
+  Credentials are compared as SHA-256 digests with `crypto.timingSafeEqual`, and
+  both comparisons always run. If either is unset, login always fails (writes
+  are effectively disabled) and startup logs a warning.
+- `POST /api/auth/login { username, password }` -> 200 `{ token, expiresAt }`.
+  Wrong credentials -> 401 with a generic message that doesn't say which part
+  was wrong. The body is validated with zod.
+- Tokens: HS256 signed with `JWT_SECRET` via `jose`; 1 hour expiry; subject =
+  username. Verification allows only HS256 and uses the injected clock.
+- Any 401 is `{ error: { message } }` with `WWW-Authenticate: Bearer`.
+- `JWT_SECRET`: required when `NODE_ENV=production`. If set, it must be at
+  least 32 characters in every environment. Outside production a missing secret
+  falls back to a clearly named dev-only secret with a startup warning.
+- Never log tokens, passwords or the secret. Tests use obvious fake values;
+  real credentials live only in Render's environment.
+- Frontend: the token is kept in the Pinia store and in sessionStorage (every
+  access in try/catch), and is cleared on sign out and on any 401. A 401
+  mid-session announces "Your session has expired. Please sign in again."
+- `jose` 6 is ESM-only and the backend is CommonJS. Node 24 and TypeScript load
+  it, but Jest's loader can't, so the Jest config transforms
+  `node_modules/jose` with ts-jest (`allowJs`).
