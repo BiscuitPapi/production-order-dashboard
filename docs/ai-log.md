@@ -1,0 +1,93 @@
+# AI Usage Log
+
+One entry per task, newest last. Prompts are copied verbatim. "What I did with it"
+is written only by me; until then it stays a marked TODO placeholder, and it must
+be filled in before the related PR is merged.
+
+## Entry template
+
+```markdown
+## YYYY-MM-DD: <task title> (#<issue>)
+
+**Prompt (verbatim):**
+
+> <prompt exactly as sent>
+
+**Output summary:** <1-3 sentences, or a short plan>
+
+**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
+```
+
+## 2026-12-03: Backlog creation and refinement
+
+### Create labels and issues
+
+**Prompt (verbatim):**
+
+> Using gh, first create these labels if missing: backend, frontend, docs, bonus, stretch, sp-1, sp-2, sp-3, sp-5. Then create the issues below, each with its labels and acceptance criteria as a checklist. Show me the full script before running anything, then run it and give me a table of issue number and title.
+>
+> 1. Setup: CLAUDE.md, AI log template, branch protection (sp-1)
+> 2. Skeleton + CI: Express and Vue apps, health endpoint, lint/test/build in two parallel jobs (sp-3)
+> 3. Orders data layer: schema, repository, service, seed script (sp-3)
+> 4. Orders API: GET, POST, PATCH, zod validation, error handler, supertest tests, docs/api.md (sp-5)
+> 5. Frontend: Vite proxy, API client, Pinia store, order list with loading, empty and error states (sp-3)
+> 6. Frontend: create form and status button with validation and announcements (sp-3)
+> 7. Deploy: one Render service serving API and built frontend, seed on boot, CD (sp-3, bonus)
+> 8. Frontend: accessibility and responsive pass (sp-2)
+> 9. Priority score: calculation, API fields, UI badge (sp-3, bonus)
+> 10. README: setup, choices, assumptions, testing strategy (sp-2, docs)
+> 11. README: architecture, scalability, microservices path, AI Usage Log (sp-2, docs)
+> 12. Stakeholder paragraph (sp-1, docs)
+> 13. Final QA: fresh clone, VoiceOver, TODO sweep, demo video (sp-2, docs)
+> 14. JWT authentication (sp-5, stretch)
+
+**Output summary:** Claude wrote a bash script that creates any missing labels and then 14 issues, each with an acceptance-criteria checklist. It also added backend/frontend area labels where they fit. After showing the script, it ran it, which created issues #1 to #14.
+
+**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
+
+### Edit issue #4
+
+**Prompt (verbatim):**
+
+> Edit issue #4 with gh issue edit: change the PATCH line to "PATCH /api/orders/:id updates the status only; invalid transition returns 409", add a line "productName non-empty and trimmed; quantity a positive integer; dueDate a real calendar date; status one of Pending, In Progress, Completed", and add "GET /api/orders supports limit and offset with a documented maximum". Keep all other lines as they are. Show me the exact command first, and print the final issue body after.
+
+**Output summary:** Claude fetched the body of issue #4, wrote an edited copy with the PATCH line replaced and two new checklist items, and showed the `gh issue edit 4 --body-file ...` command with a diff. It then ran the command and printed the final body.
+
+**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
+
+### Align issue #3 and record transition rules
+
+**Prompt (verbatim):**
+
+> Yes, update #3 to match. Use productName in place of "product", list the three statuses (Pending, In Progress, Completed), and add this line: "Service enforces status transitions: Pending to In Progress, In Progress to Pending, In Progress to Completed; Completed is final; anything else raises a typed domain error". Keep all other lines. Show me the command first and print the final body after.
+>
+> Also add the same transition rules to CLAUDE.md under Project decisions as part of issue #1, and tell me the rules in the commit message.
+
+**Output summary:** Claude ran `gh issue edit 3 --body-file ...` to update issue #3 (`productName`, the three statuses, and the transition-rule line) and printed the final body. On branch `chore/1-setup` it added the transition rules to CLAUDE.md under Project decisions and committed them, listing the rules in the commit message.
+
+**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
+
+## 2026-12-03: Project setup (#1)
+
+**Prompt (verbatim):**
+
+> Work on issue #1. Read the issue first with gh issue view 1.
+>
+> Create branch chore/1-setup from the updated main. Carry over the uncommitted docs/ai-log.md.
+>
+> Plan, as small commits:
+> 1. Commit CLAUDE.md if it isn't tracked yet. In its Project decisions section, record: Node 24 LTS (a supported LTS release and Render's default per its docs), and these status transition rules: Pending to In Progress, In Progress to Pending, In Progress to Completed; Completed is final; anything else is rejected with 409. Leave the priority formula for me to decide later.
+> 2. Update .gitignore: add *.db, *.db-journal, *.db-wal, *.db-shm, .DS_Store and .claude/settings.local.json. Check the Node template already covers node_modules, dist and .env.
+> 3. docs/ai-log.md: add an "Entry template" section at the top (title, Prompt, Output summary, What I did with it), keep the entries already there, and leave "What I did with it" as a clearly marked placeholder.
+>
+> Do not change repo settings and do not set branch protection; I will do that in the web UI. Follow the AI log rule and add an entry for this task. Plan first, wait for approval, small conventional commits, no push until I say so. When I say push, push, then gh pr create with "Refs #1" in the body (not Closes, since branch protection is a manual setting). Do not merge.
+
+> Approve, with these answers:
+> 1. Keep my wording for the transition rule and add your parenthetical about the typed domain error.
+> 2. Yes, check Render's docs for the current default Node version before committing. If you can't confirm it, record only "Node 24 LTS, a supported LTS release" and leave out the Render claim. Tell me what you found.
+> 3. In docs/ai-log.md, merge the backlog-related entries (creating labels and issues, editing #4, updating #3 if it's logged) into one entry called "Backlog creation and refinement". Keep every prompt verbatim inside it, keep the placeholders, and don't invent any "What I did with it" text.
+> Everything else as planned. Don't push until I say so.
+
+**Output summary:** Claude proposed a three-commit plan and, after approval, checked render.com/docs/node-version (default for services created from 2026-10-21 is Node 24.22.1). It then recorded Node 24 LTS, the transition rules (rejected with 409) and an undecided priority formula in CLAUDE.md. It added SQLite, .DS_Store and local Claude settings to .gitignore after confirming the template already ignores node_modules, dist and .env, and added an entry template to this log with the backlog entries merged.
+
+**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
