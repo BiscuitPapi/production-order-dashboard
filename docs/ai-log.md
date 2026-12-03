@@ -1080,4 +1080,17 @@ Notes:
   made-up credentials (login 200/401, write 401 with the header, 201 with a
   token, reads public), and `NODE_ENV=production` without `JWT_SECRET` exits 1.
 
-**What I did with it:** _TODO (Fahmi): fill in before the PR is merged._
+**What I did with it:** I decided the scope: reads stay public and only
+creating orders and changing status need a login, with one demo user set
+through environment variables, so the live demo stays easy to view but can't be
+changed by anyone with the URL. I chose to keep the token in the tab's session
+storage and documented the trade-off against an httpOnly cookie. I reviewed the plan and approved a scratch spike before adding the JWT library,
+because jose 6 is ESM-only and our backend is CommonJS; the spike needed a Jest
+config change to transform jose's files, which worked, so jose stayed and no
+fallback was needed. I chose to make
+a JWT_SECRET shorter than 32 characters fail in every environment, not only
+production. I tested it locally in the browser: signed out, the orders are
+visible with a sign-in prompt; a wrong password shows an error with focus on
+Username; signed in, I created an order and changed a status; signing out
+removes the status buttons. I added the demo login to the README myself, using
+a throwaway password that isn't used anywhere else.
