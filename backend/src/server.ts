@@ -15,6 +15,9 @@ function loadConfig(): AppConfig {
 }
 
 const config = loadConfig();
+for (const warning of config.warnings) {
+  console.warn(`Warning: ${warning}`);
+}
 const { db, seed } = prepareDatabase(config);
 console.log(describeSeed(seed));
 
