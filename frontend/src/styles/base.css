@@ -143,6 +143,16 @@ textarea {
   outline-offset: 2px;
 }
 
+/*
+ * Inputs show the ring whenever they have focus. Chrome's date input has inner
+ * parts (day, month, year, calendar button); when its calendar button has focus,
+ * the input matches neither :focus-visible nor :focus, only :focus-within.
+ */
+input:focus-within {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
 /* Hidden visually, still read by screen readers. */
 .visually-hidden {
   position: absolute;

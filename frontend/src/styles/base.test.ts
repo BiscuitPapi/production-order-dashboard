@@ -30,6 +30,10 @@ describe('base styles', () => {
     expect(rule(baseCss, ':focus-visible')).toMatch(/outline:\s*var\(--focus-ring\)/);
     expect(baseCss).toMatch(/--focus-ring:\s*3px solid var\(--color-focus\);/);
   });
+
+  it('keeps the ring on inputs while any inner part has focus (date picker button)', () => {
+    expect(rule(baseCss, 'input:focus-within')).toMatch(/outline:\s*var\(--focus-ring\)/);
+  });
 });
 
 describe('touch targets', () => {
