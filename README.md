@@ -374,5 +374,5 @@ This repository was then rebuilt from scratch as the real submission: no code wa
 copied across, so the commit history, timestamps and AI Usage Log reflect this run
 only.
 
-Time spent on this repository: about 5 hours of focused work between 2 December 2026
-and 3 December 2026 estimated from commit timestamps and my own time log.
+Time spent on this repository: about 5 hours of focused work between 3 December 2026
+and 4 December 2026 estimated from commit timestamps and my own time log.
