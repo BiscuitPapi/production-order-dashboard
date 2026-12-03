@@ -9,6 +9,22 @@ export const ORDER_STATUSES = ['Pending', 'In Progress', 'Completed'] as const;
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
+export const PRIORITY_LEVELS = ['High', 'Medium', 'Low'] as const;
+
+export type PriorityLevel = (typeof PRIORITY_LEVELS)[number];
+
+/** Rule-based priority computed by the server on every read (docs/api.md, Priority). */
+export interface Priority {
+  /** 0 to 100. */
+  score: number;
+  level: PriorityLevel;
+}
+
+/** How GET /api/orders sorts: by due date (the default) or by priority. */
+export const ORDER_SORTS = ['due', 'priority'] as const;
+
+export type OrderSort = (typeof ORDER_SORTS)[number];
+
 export interface Order {
   /** Also the order number. */
   id: number;
@@ -21,6 +37,8 @@ export interface Order {
   createdAt: string;
   /** ISO 8601 UTC timestamp. */
   updatedAt: string;
+  /** Null for Completed orders. */
+  priority: Priority | null;
 }
 
 export interface ListMeta {

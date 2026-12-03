@@ -49,6 +49,17 @@
   --status-completed-bg: #e2f1e6;
   --status-completed-mark: #2f7a45;
 
+  /*
+   * Priority: level shown by emphasis (filled, outlined, plain), not hue, so it
+   * can't be confused with the status colours.
+   */
+  --priority-high-text: #ffffff;
+  --priority-high-bg: #16324d;
+  --priority-medium-text: #1b2430;
+  --priority-medium-bg: #ffffff;
+  --priority-medium-border: #7a8592;
+  --priority-low-text: #56616e;
+
   /* Type: one system family, fixed rem scale (ratio 1.2) */
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --text-sm: 0.875rem;

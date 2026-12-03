@@ -94,7 +94,7 @@ describe('orders store', () => {
 
     await store.fetchOrders(page);
 
-    expect(requestedUrl(0)).toBe(`/api/orders?limit=20&offset=${offset}`);
+    expect(requestedUrl(0)).toBe(`/api/orders?limit=20&offset=${offset}&sort=due`);
   });
 
   it('knows when there is a previous or next page', async () => {
@@ -137,7 +137,7 @@ describe('orders store', () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(makePage(makeOrders(20, 21), 46, 20)));
     await store.fetchOrders();
 
-    expect(requestedUrl(2)).toBe('/api/orders?limit=20&offset=20');
+    expect(requestedUrl(2)).toBe('/api/orders?limit=20&offset=20&sort=due');
     expect(store.currentPage).toBe(2);
   });
 
@@ -155,6 +155,44 @@ describe('orders store', () => {
 
     expect(store.currentPage).toBe(2);
     expect(store.orders[0]?.id).toBe(21);
+  });
+});
+
+describe('orders store: sort', () => {
+  it('sorts by due date by default', () => {
+    expect(useOrdersStore().sort).toBe('due');
+  });
+
+  it('setSort loads page 1 with the new sort', async () => {
+    const store = useOrdersStore();
+    fetchMock.mockResolvedValueOnce(jsonResponse(makePage(makeOrders(20), 46, 0)));
+    fetchMock.mockResolvedValueOnce(jsonResponse(makePage(makeOrders(20, 21), 46, 20)));
+    await store.fetchOrders(1);
+    await store.fetchOrders(2);
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(makePage(makeOrders(20), 46, 0)));
+    await store.setSort('priority');
+
+    expect(store.sort).toBe('priority');
+    expect(requestedUrl(2)).toBe('/api/orders?limit=20&offset=0&sort=priority');
+    expect(store.currentPage).toBe(1);
+  });
+
+  it('keeps the sort for paging, retries and the refresh after a create', async () => {
+    const store = useOrdersStore();
+    fetchMock.mockResolvedValue(jsonResponse(makePage(makeOrders(20), 46, 0)));
+    await store.setSort('priority');
+
+    await store.fetchOrders(2);
+    await store.fetchOrders();
+    fetchMock.mockResolvedValueOnce(jsonResponse(makeOrder({ id: 47 }), 201));
+    await store.createOrder({ productName: 'Shaft', quantity: 1, dueDate: '2026-12-31' });
+
+    const listUrls = fetchMock.mock.calls
+      .map((call) => String(call[0]))
+      .filter((url) => url.startsWith('/api/orders?'));
+    expect(listUrls).toHaveLength(4);
+    expect(listUrls.every((url) => url.endsWith('&sort=priority'))).toBe(true);
   });
 });
 
@@ -179,7 +217,7 @@ describe('orders store: createOrder', () => {
 
     expect(result).toEqual(created);
     expect(fetchMock.mock.calls[1]?.[1]?.method).toBe('POST');
-    expect(requestedUrl(2)).toBe('/api/orders?limit=20&offset=20');
+    expect(requestedUrl(2)).toBe('/api/orders?limit=20&offset=20&sort=due');
     expect(store.meta?.total).toBe(47);
   });
 
@@ -258,7 +296,7 @@ describe('orders store: changeStatus', () => {
       kind: 'error',
       text: 'Order 4 was not changed: Cannot change status from Completed to In Progress. The list has been refreshed.',
     });
-    expect(requestedUrl(2)).toBe('/api/orders?limit=20&offset=0');
+    expect(requestedUrl(2)).toBe('/api/orders?limit=20&offset=0&sort=due');
     expect(store.orders[0]?.status).toBe('Completed');
     expect(store.loadState).toBe('success');
     expect(store.isSaving(4)).toBe(false);

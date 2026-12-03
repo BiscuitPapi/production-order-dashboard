@@ -1,4 +1,4 @@
-import type { Order, OrderPage, OrderStatus } from '../types/order';
+import type { Order, OrderPage, OrderSort, OrderStatus } from '../types/order';
 
 export const NETWORK_ERROR_MESSAGE =
   "Can't reach the server. Check your connection and try again.";
@@ -109,13 +109,18 @@ export interface ListOrdersParams {
   limit: number;
   offset: number;
   status?: OrderStatus;
+  /** Left out, the server sorts by due date. */
+  sort?: OrderSort;
 }
 
-/** GET /api/orders. Orders come back by due date, then id. */
-export function listOrders({ limit, offset, status }: ListOrdersParams): Promise<OrderPage> {
+/** GET /api/orders. Sorted by due date (then id), or by priority with sort: 'priority'. */
+export function listOrders({ limit, offset, status, sort }: ListOrdersParams): Promise<OrderPage> {
   const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
   if (status !== undefined) {
     query.set('status', status);
+  }
+  if (sort !== undefined) {
+    query.set('sort', sort);
   }
   return request<OrderPage>(`/api/orders?${query.toString()}`);
 }

@@ -98,6 +98,14 @@ describe('order repository', () => {
         .map((o) => o.productName);
       expect(names).toEqual(['A2', 'B']);
     });
+
+    it('findAllMatching returns every match in the same order, unpaged', () => {
+      expect(repo.findAllMatching().map((o) => o.productName)).toEqual(['A', 'A2', 'B', 'C']);
+      expect(repo.findAllMatching({ status: 'In Progress' }).map((o) => o.productName)).toEqual([
+        'A2',
+        'B',
+      ]);
+    });
   });
 
   describe('count', () => {

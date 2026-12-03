@@ -23,6 +23,8 @@ export interface CountOptions {
 
 export interface OrderRepository {
   findAll(options: ListOptions): Order[];
+  /** Every order matching the filter, by due date then id, without paging. */
+  findAllMatching(options?: CountOptions): Order[];
   count(options?: CountOptions): number;
   findById(id: number): Order | undefined;
   create(record: NewOrderRecord): Order;
@@ -60,6 +62,12 @@ export function createOrderRepository(db: Db): OrderRepository {
   const findAllByStatusStmt = db.prepare<[OrderStatus, number, number], OrderRow>(
     `SELECT ${COLUMNS} FROM orders WHERE status = ? ORDER BY due_date ASC, id ASC LIMIT ? OFFSET ?`,
   );
+  const findAllMatchingStmt = db.prepare<[], OrderRow>(
+    `SELECT ${COLUMNS} FROM orders ORDER BY due_date ASC, id ASC`,
+  );
+  const findAllMatchingByStatusStmt = db.prepare<[OrderStatus], OrderRow>(
+    `SELECT ${COLUMNS} FROM orders WHERE status = ? ORDER BY due_date ASC, id ASC`,
+  );
   const countStmt = db.prepare<[], number>('SELECT COUNT(*) FROM orders').pluck();
   const countByStatusStmt = db
     .prepare<[OrderStatus], number>('SELECT COUNT(*) FROM orders WHERE status = ?')
@@ -80,6 +88,14 @@ export function createOrderRepository(db: Db): OrderRepository {
         status === undefined
           ? findAllStmt.all(limit, offset)
           : findAllByStatusStmt.all(status, limit, offset);
+      return rows.map(toOrder);
+    },
+
+    findAllMatching({ status } = {}) {
+      const rows =
+        status === undefined
+          ? findAllMatchingStmt.all()
+          : findAllMatchingByStatusStmt.all(status);
       return rows.map(toOrder);
     },
 

@@ -23,7 +23,7 @@ describe('App', () => {
     expect(wrapper.findAll('main h2').map((h) => h.text())).toEqual(['New order', 'Orders']);
     expect(wrapper.find('main form').exists()).toBe(true);
     expect(wrapper.find('main table').exists()).toBe(true);
-    expect(fetchMock).toHaveBeenCalledWith('/api/orders?limit=20&offset=0', expect.anything());
+    expect(fetchMock).toHaveBeenCalledWith('/api/orders?limit=20&offset=0&sort=due', expect.anything());
     wrapper.unmount();
   });
 });

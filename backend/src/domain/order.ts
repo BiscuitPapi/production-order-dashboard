@@ -22,3 +22,24 @@ export interface NewOrderInput {
   quantity: number;
   dueDate: string;
 }
+
+/** List orders: `due` (due date, then id) or `priority` (see services/priority.ts). */
+export const ORDER_SORTS = ['due', 'priority'] as const;
+
+export type OrderSort = (typeof ORDER_SORTS)[number];
+
+export const PRIORITY_LEVELS = ['High', 'Medium', 'Low'] as const;
+
+export type PriorityLevel = (typeof PRIORITY_LEVELS)[number];
+
+/** Rule-based priority (see services/priority.ts). Not stored; computed on read. */
+export interface Priority {
+  /** 0 to 100. */
+  score: number;
+  level: PriorityLevel;
+}
+
+/** An order as the API returns it. Completed orders have no priority. */
+export interface PrioritizedOrder extends Order {
+  priority: Priority | null;
+}

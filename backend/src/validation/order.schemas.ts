@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { ORDER_STATUSES } from '../domain/order.js';
+import { todayUtc } from '../domain/dates.js';
+import { ORDER_SORTS, ORDER_STATUSES } from '../domain/order.js';
 import type { Clock } from '../services/order.service.js';
 
 export const MAX_PRODUCT_NAME_LENGTH = 100;
@@ -15,11 +16,6 @@ function isCalendarDate(value: string): boolean {
   const day = Number(value.slice(8, 10));
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.toISOString().slice(0, 10) === value;
-}
-
-/** Today's date (YYYY-MM-DD) in UTC, by the given clock. */
-export function todayUtc(now: Clock): string {
-  return now().toISOString().slice(0, 10);
 }
 
 const statusSchema = z.enum(ORDER_STATUSES, {
@@ -87,6 +83,9 @@ export const listQuerySchema = z.object({
     .pipe(z.number().int({ error: 'offset is too large' }).min(0))
     .default(0),
   status: statusSchema.optional(),
+  sort: z
+    .enum(ORDER_SORTS, { error: `sort must be one of: ${ORDER_SORTS.join(', ')}` })
+    .default('due'),
 });
 
 export type CreateOrderBody = z.infer<ReturnType<typeof createOrderBodySchema>>;
